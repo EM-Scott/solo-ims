@@ -1,225 +1,226 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>單品進銷存管理後台</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>戰鬥陀螺進銷存管理後台</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
   <style>
     [v-cloak] { display: none; }
+    .toast-enter-active, .toast-leave-active { transition: all 0.25s ease; }
+    .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans antialiased">
+<body class="bg-slate-100 text-slate-800 antialiased">
+<div id="app" v-cloak>
 
-<div id="app" v-cloak class="min-h-screen flex flex-col">
-
-  <!-- ==================== 登入驗證閘門 ==================== -->
-  <div v-if="!isAuthenticated" class="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-7 shadow-2xl space-y-5">
-      <div class="text-center space-y-1.5">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600 text-white font-bold text-lg shadow-md mb-1">
-          IMS
+  <!-- ==================== 懸浮通知 (Toast) ==================== -->
+  <div class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0">
+    <transition-group name="toast">
+      <div v-for="t in toasts" :key="t.id"
+           :class="toastStyle(t.type)"
+           class="pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium backdrop-blur">
+        <div class="flex items-center gap-2">
+          <span>{{ toastIcon(t.type) }}</span>
+          <span>{{ t.message }}</span>
         </div>
-        <h1 class="text-xl font-bold text-slate-800">進銷存管理後台登入</h1>
-        <p class="text-xs text-slate-500">請輸入「系統設定」分頁 B2 的管理密碼以驗證並載入資料</p>
+        <button @click="removeToast(t.id)" class="opacity-60 hover:opacity-100 text-sm">&times;</button>
+      </div>
+    </transition-group>
+  </div>
+
+  <!-- ==================== 登入驗證畫面 ==================== -->
+  <div v-if="!isAuthenticated" class="min-h-screen flex items-center justify-center p-4 bg-slate-900">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 space-y-5">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-600 text-white text-xl font-bold shadow">
+          🌀
+        </div>
+        <h1 class="text-xl font-bold text-slate-800 pt-2">商品進銷存管理系統</h1>
+        <p class="text-xs text-slate-500">請輸入管理密碼以連線至 Google 試算表資料庫</p>
       </div>
 
       <form @submit.prevent="handleLogin" class="space-y-4 text-sm">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-medium text-slate-600">資料庫 API 網址 (Web App URL)</label>
-            <button v-if="hasSavedEndpoint" type="button" @click="showEndpointInput = !showEndpointInput" 
-                    class="text-xs text-indigo-600 hover:underline">
-              {{ showEndpointInput ? '收合網址' : '變更網址' }}
-            </button>
-          </div>
-          <input v-if="showEndpointInput || !hasSavedEndpoint" 
-                 v-model="apiConfig.endpoint" type="url" required 
-                 placeholder="https://script.google.com/macros/s/..." 
+        <div v-if="!hasSavedEndpoint || showEndpointInput">
+          <label class="block text-xs font-medium text-slate-600 mb-1">Google Apps Script Web App URL</label>
+          <input v-model="apiConfig.endpoint" type="url" required placeholder="https://script.google.com/macros/s/..."
                  class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-indigo-500">
-          <div v-else class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg flex items-center justify-between">
-            <span>✓ 已綁定雲端資料庫端點</span>
-            <span class="font-mono text-[11px] text-emerald-600">HTTPS</span>
-          </div>
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">管理介面密碼 *</label>
-          <div class="relative">
-            <input v-model="loginPasswordInput" :type="showPassword ? 'text' : 'password'" required autofocus
-                   placeholder="請輸入管理密碼" 
-                   class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 pr-14 text-base tracking-wider focus:outline-none focus:border-indigo-500">
-            <button type="button" @click="showPassword = !showPassword" 
-                    class="absolute right-3 top-3 text-xs text-slate-400 hover:text-slate-700">
-              {{ showPassword ? '隱藏' : '顯示' }}
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs font-medium text-slate-600">管理密碼</label>
+            <button v-if="hasSavedEndpoint && !showEndpointInput" type="button" @click="showEndpointInput = true"
+                    class="text-[11px] text-indigo-600 hover:underline">
+              修改資料庫網址
             </button>
           </div>
+          <input v-model="loginPasswordInput" type="password" required autofocus placeholder="請輸入工作階段密碼"
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:border-indigo-500">
         </div>
 
         <div v-if="loginError" class="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg">
           ⚠️ {{ loginError }}
         </div>
 
-        <button type="submit" :disabled="isLoggingIn" 
-                class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-bold py-2.5 rounded-lg shadow-sm transition cursor-pointer">
-          {{ isLoggingIn ? '驗證密碼與讀取資料庫中...' : '🔐 驗證密碼並進入後台' }}
+        <button type="submit" :disabled="isLoggingIn"
+                class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl shadow transition">
+          {{ isLoggingIn ? '驗證並載入資料中...' : '登入後台' }}
         </button>
       </form>
 
-      <div class="pt-3 border-t border-slate-100 text-center">
-        <button type="button" @click="enterOfflineDemo" class="text-xs text-slate-400 hover:text-slate-600 transition">
-          尚未設定雲端網址？先以本地離線模式測試
+      <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+        <span>僅需本機測試？</span>
+        <button type="button" @click="enterOfflineDemo" class="text-slate-600 hover:text-indigo-600 underline">
+          進入離線測試模式
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== 已驗證後台主介面 ==================== -->
-  <div v-else class="min-h-screen flex flex-col md:flex-row">
-    
-    <!-- 左側功能選單 -->
-    <aside class="w-full md:w-60 bg-slate-900 text-slate-300 flex flex-col shrink-0 shadow-xl z-30">
-      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+  <!-- ==================== 主系統介面 ==================== -->
+  <div v-else class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+      <div class="max-w-[1450px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-6">
+          <div class="flex items-center gap-2 font-bold text-base tracking-wide">
+            <span class="text-indigo-400">🌀</span>
+            <span>商品進銷存管理</span>
+          </div>
+
+          <nav class="hidden md:flex items-center gap-1 text-xs font-medium">
+            <button @click="activeTab = 'inventory'"
+                    :class="activeTab === 'inventory' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+                    class="px-3.5 py-2 rounded-lg transition">
+              📊 商品進銷存總覽
+            </button>
+            <button @click="activeTab = 'masterData'"
+                    :class="activeTab === 'masterData' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+                    class="px-3.5 py-2 rounded-lg transition">
+              📦 拆盒範本與選單設定
+            </button>
+            <button @click="activeTab = 'syncBackup'"
+                    :class="activeTab === 'syncBackup' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+                    class="px-3.5 py-2 rounded-lg transition">
+              ☁️ 匯出入與雲端同步
+            </button>
+          </nav>
+        </div>
+
         <div class="flex items-center gap-2.5">
-          <span class="bg-indigo-500 text-white font-bold px-2 py-1 rounded text-xs tracking-wider">IMS</span>
-          <span class="text-white font-bold tracking-wide text-base">進銷存管理後台</span>
-        </div>
-        <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-slate-400 hover:text-white p-1">☰</button>
-      </div>
-
-      <nav :class="mobileMenuOpen ? 'block' : 'hidden md:block'" class="flex-1 p-3 space-y-1.5 text-sm">
-        <button @click="activeTab = 'inventory'; mobileMenuOpen = false"
-                :class="activeTab === 'inventory' ? 'bg-indigo-600 text-white font-medium shadow-sm' : 'hover:bg-slate-800 text-slate-300'"
-                class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition">
-          <span class="flex items-center gap-2.5">📦 進銷存管理</span>
-          <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'inventory' ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-400'">
-            {{ kpi.inStockCount }}
-          </span>
-        </button>
-
-        <button @click="activeTab = 'masterData'; mobileMenuOpen = false"
-                :class="activeTab === 'masterData' ? 'bg-indigo-600 text-white font-medium shadow-sm' : 'hover:bg-slate-800 text-slate-300'"
-                class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition">
-          <span class="flex items-center gap-2.5">🗂️ 拆盒範本與選單設定</span>
-          <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'masterData' ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-400'">
-            {{ masterData.templates.length }}
-          </span>
-        </button>
-
-        <button @click="activeTab = 'syncBackup'; mobileMenuOpen = false"
-                :class="activeTab === 'syncBackup' ? 'bg-indigo-600 text-white font-medium shadow-sm' : 'hover:bg-slate-800 text-slate-300'"
-                class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition">
-          <span>☁️ 匯出入與雲端同步</span>
-        </button>
-
-        <div class="pt-4 mt-4 border-t border-slate-800 md:hidden">
-          <button @click="logout" class="w-full text-left px-3 py-2 rounded-lg text-rose-400 hover:bg-slate-800">
-            🔒 登出並鎖定後台
-          </button>
-        </div>
-      </nav>
-
-      <div class="hidden md:block p-4 border-t border-slate-800 text-xs space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-slate-500">雲端即時狀態</span>
-          <span :class="syncStatus.color" class="px-2 py-0.5 rounded-full font-medium">
+          <span :class="syncStatus.color" class="hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium">
             {{ syncStatus.text }}
           </span>
+          <span v-if="lastSyncTime" class="hidden xl:inline text-[11px] text-slate-400 font-mono">
+            {{ lastSyncTime }}
+          </span>
+          <a href="./index.html" target="_blank" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+            前台賣場 ↗
+          </a>
+          <button @click="logout" class="text-xs text-slate-400 hover:text-rose-400 px-2 py-1.5 transition">
+            登出
+          </button>
         </div>
-        <div v-if="lastSyncTime" class="text-[11px] text-slate-500">
-          同步於：{{ lastSyncTime }}
-        </div>
-        <button @click="logout" class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 transition flex items-center justify-center gap-1.5 font-medium">
-          🔒 登出並鎖定
+      </div>
+
+      <!-- 手機版分頁列 -->
+      <div class="md:hidden flex border-t border-slate-800 text-xs">
+        <button @click="activeTab = 'inventory'" :class="activeTab === 'inventory' ? 'bg-indigo-600 text-white' : 'text-slate-400'" class="flex-1 py-2.5 text-center font-medium">
+          進銷存總覽
+        </button>
+        <button @click="activeTab = 'masterData'" :class="activeTab === 'masterData' ? 'bg-indigo-600 text-white' : 'text-slate-400'" class="flex-1 py-2.5 text-center font-medium">
+          範本與選單
+        </button>
+        <button @click="activeTab = 'syncBackup'" :class="activeTab === 'syncBackup' ? 'bg-indigo-600 text-white' : 'text-slate-400'" class="flex-1 py-2.5 text-center font-medium">
+          雲端同步
         </button>
       </div>
-    </aside>
+    </header>
 
-    <!-- 右側主工作區 -->
-    <div class="flex-1 flex flex-col min-w-0">
-      
-      <!-- ==================== 分頁 1：進銷存管理 ==================== -->
-      <main v-if="activeTab === 'inventory'" class="p-4 sm:p-6 space-y-5 max-w-[1550px] w-full mx-auto">
-        
+    <div class="flex-1">
+
+      <!-- ==================== 分頁 1：商品進銷存總覽 ==================== -->
+      <main v-if="activeTab === 'inventory'" class="p-4 sm:p-6 space-y-5 max-w-[1450px] w-full mx-auto">
+
+        <!-- 頂部標題與操作按鈕 -->
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2.5">
-              <h2 class="text-xl font-bold text-slate-800">商品進銷存總覽</h2>
-              <span v-if="apiConfig.endpoint && apiConfig.token" :class="headerBadgeClass" class="text-xs px-2.5 py-0.5 rounded-full font-medium">
-                {{ syncStatus.text }}
-              </span>
-            </div>
-            <p class="text-xs text-slate-500 mt-0.5">任何新增、出貨、修改皆會自動即時寫入試算表</p>
+            <h1 class="text-xl font-bold text-slate-800">商品進銷存總覽</h1>
+            <p class="text-xs text-slate-500 mt-0.5">支援單品明細檢視與依進貨編號追蹤整批回本進度</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-            <button @click="openAddModal('bundle')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition">
-              + 新增進貨 (支援拆盒)
+          <div class="flex flex-wrap items-center gap-2">
+            <button @click="openAddModal('bundle')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm px-3.5 py-2 rounded-lg font-bold shadow-sm transition">
+              + 新增進貨 (整盒拆賣 / 單品)
             </button>
-            <button v-if="apiConfig.endpoint && apiConfig.token" @click="pullFromCloud(false)" :disabled="syncState === 'syncing'"
-                    class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-2 rounded-lg font-medium transition">
-              ⬇️ 重新讀取
+            <button @click="showImportModal = true" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs px-3 py-2 rounded-lg font-medium transition">
+              📋 貼上匯入
             </button>
-            <button v-if="apiConfig.endpoint && apiConfig.token" @click="syncToCloud(false)" :disabled="syncState === 'syncing'"
-                    class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-medium transition">
-              ⬆️ 立即同步
-            </button>
-            <button @click="showImportModal = true" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-2 rounded-lg transition">
-              📋 試算表貼上
-            </button>
-            <button @click="exportTSV" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-2 rounded-lg transition">
-              📤 複製格式
+            <button @click="exportTSV" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs px-3 py-2 rounded-lg font-medium transition">
+              📤 複製試算表格式
             </button>
           </div>
         </div>
 
-        <!-- KPI 數據卡片 -->
+        <!-- KPI 統計卡片 -->
         <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="text-xs text-slate-500 font-medium">在庫成本總計</div>
-            <div class="text-xl sm:text-2xl font-bold text-slate-800 mt-1">NT$ {{ formatNum(kpi.inStockCost) }}</div>
-            <div class="text-xs text-slate-400 mt-1">
-              在庫 <span class="font-bold text-indigo-600">{{ kpi.inStockCount }}</span> 件 / 預估標價 ${{ formatNum(kpi.inStockListValue) }}
-            </div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+            <div class="text-xs text-slate-500">在庫商品成本 ({{ kpi.inStockCount }} 件)</div>
+            <div class="text-xl sm:text-2xl font-bold font-mono text-amber-600 mt-1">NT$ {{ formatNum(kpi.inStockCost) }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">預計標價總值：${{ formatNum(kpi.inStockListValue) }}</div>
           </div>
 
-          <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="text-xs text-slate-500 font-medium">已售出總實收</div>
-            <div class="text-xl sm:text-2xl font-bold text-indigo-600 mt-1">NT$ {{ formatNum(kpi.totalReceived) }}</div>
-            <div class="text-xs text-slate-400 mt-1">
-              已售 <span class="font-bold text-slate-700">{{ kpi.soldCount }}</span> 件 / 總售價 ${{ formatNum(kpi.totalSoldPrice) }}
-            </div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+            <div class="text-xs text-slate-500">累計實收金額 ({{ kpi.soldCount }} 件)</div>
+            <div class="text-xl sm:text-2xl font-bold font-mono text-indigo-600 mt-1">NT$ {{ formatNum(kpi.totalReceived) }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">已售商品成本：${{ formatNum(kpi.soldCost) }}</div>
           </div>
 
-          <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="text-xs text-slate-500 font-medium">已實現淨利 (實收 - 進價)</div>
-            <div class="text-xl sm:text-2xl font-bold text-emerald-600 mt-1">
-              NT$ {{ formatNum(kpi.realizedProfit) }}
-              <span class="text-xs font-normal text-emerald-500">({{ kpi.profitMargin }}%)</span>
+          <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+            <div class="text-xs text-slate-500">已實現淨利 (毛利率 {{ kpi.profitMargin }}%)</div>
+            <div class="text-xl sm:text-2xl font-bold font-mono mt-1" :class="kpi.realizedProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+              {{ kpi.realizedProfit >= 0 ? '+' : '' }}NT$ {{ formatNum(kpi.realizedProfit) }}
             </div>
-            <div class="text-xs text-slate-400 mt-1">已售商品成本 ${{ formatNum(kpi.soldCost) }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">僅計算已售出商品之損益</div>
           </div>
 
-          <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="text-xs text-slate-500 font-medium">整體損益平衡 (總實收 - 總進價)</div>
-            <div class="text-xl sm:text-2xl font-bold mt-1" :class="kpi.netCashFlow >= 0 ? 'text-emerald-600' : 'text-amber-600'">
+          <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+            <div class="text-xs text-slate-500">整體現金淨流 (實收 − 總進貨)</div>
+            <div class="text-xl sm:text-2xl font-bold font-mono mt-1" :class="kpi.netCashFlow >= 0 ? 'text-emerald-600' : 'text-slate-800'">
               {{ kpi.netCashFlow >= 0 ? '+' : '' }}NT$ {{ formatNum(kpi.netCashFlow) }}
             </div>
-            <div class="text-xs text-slate-400 mt-1">總投入進貨成本 ${{ formatNum(kpi.totalCost) }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">累計總進貨投入：${{ formatNum(kpi.totalCost) }}</div>
           </div>
         </section>
 
-        <!-- 多維度篩選、排序與搜尋 -->
-        <section class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <!-- 檢視切換、篩選與搜尋列 -->
+        <section class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
+            <!-- 檢視模式切換 -->
+            <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-bold border border-slate-200/80">
+              <button @click="viewMode = 'flat'"
+                      :class="viewMode === 'flat' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-3 py-1 rounded-md transition">
+                📋 單品明細
+              </button>
+              <button @click="viewMode = 'batch'"
+                      :class="viewMode === 'batch' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                      class="px-3 py-1 rounded-md transition">
+                📦 依進貨單分組 ({{ groupedBatches.length }})
+              </button>
+            </div>
+
+            <!-- 狀態篩選 -->
             <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
-              <button @click="filterStatus = 'ALL'" :class="filterStatus === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'" class="px-3 py-1.5 rounded-md transition">
+              <button @click="filterStatus = 'ALL'" :class="filterStatus === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" class="px-2.5 py-1 rounded-md transition">
                 全部 ({{ items.length }})
               </button>
-              <button @click="filterStatus = 'IN_STOCK'" :class="filterStatus === 'IN_STOCK' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'" class="px-3 py-1.5 rounded-md transition">
-                在庫中 ({{ kpi.inStockCount }})
+              <button @click="filterStatus = 'IN_STOCK'" :class="filterStatus === 'IN_STOCK' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600'" class="px-2.5 py-1 rounded-md transition">
+                在庫 ({{ kpi.inStockCount }})
               </button>
-              <button @click="filterStatus = 'SOLD'" :class="filterStatus === 'SOLD' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'" class="px-3 py-1.5 rounded-md transition">
+              <button @click="filterStatus = 'SOLD'" :class="filterStatus === 'SOLD' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600'" class="px-2.5 py-1 rounded-md transition">
                 已售出 ({{ kpi.soldCount }})
               </button>
             </div>
@@ -248,19 +249,28 @@
             </select>
           </div>
 
-          <div class="w-full sm:w-auto">
-            <input v-model="searchQuery" type="text" placeholder="搜尋日期、系列、品項、重量、來源、買家..." 
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div v-if="viewMode === 'batch' && groupedBatches.length > 0" class="inline-flex items-center gap-1 shrink-0">
+              <button @click="setAllBatchesExpanded(true)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg transition">
+                全部展開
+              </button>
+              <button @click="setAllBatchesExpanded(false)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg transition">
+                全部收合
+              </button>
+            </div>
+            <input v-model="searchQuery" type="text" placeholder="搜尋進貨編號、日期、系列、品項、買家..." 
                    class="w-full sm:w-64 text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500">
           </div>
         </section>
 
-        <!-- 主資料表 -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <!-- ==================== 檢視模式 A：單品明細資料表 ==================== -->
+        <section v-if="viewMode === 'flat'" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
                 <tr class="bg-slate-800 text-slate-200 text-xs select-none">
                   <th class="py-3 px-3">狀態</th>
+                  <th class="py-3 px-3">進貨編號</th>
                   <th @click="toggleDateSort('purchaseDate')" title="點擊切換進貨日期排序"
                       class="py-3 px-3 cursor-pointer hover:bg-slate-700 transition">
                     <span class="inline-flex items-center gap-1">
@@ -302,6 +312,19 @@
                     <span v-if="isSold(item)" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-0.5 rounded-full">已售出</span>
                     <span v-else class="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-0.5 rounded-full">在庫中</span>
                   </td>
+                  <td class="py-2.5 px-3">
+                    <button v-if="item.batchId" @click="openBatchEditModal(item)" title="點擊調整整筆進貨單（新增/刪除/修改明細）"
+                            class="font-mono text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded transition inline-flex items-center gap-1">
+                      <span>{{ item.batchId }}</span>
+                      <span v-if="getBatchCount(item.batchId) > 1" class="text-[10px] bg-indigo-600 text-white px-1 rounded">
+                        {{ getBatchCount(item.batchId) }}件
+                      </span>
+                    </button>
+                    <button v-else @click="openBatchEditModal(item)" title="點擊建立進貨編號並調整此進貨單"
+                            class="text-xs text-slate-400 hover:text-indigo-600 underline">
+                      建立編號
+                    </button>
+                  </td>
                   <td class="py-2.5 px-3 text-xs font-mono" :class="sortField === 'purchaseDate' ? 'text-indigo-700 font-bold' : 'text-slate-500'">
                     {{ normalizeDate(item.purchaseDate) || '-' }}
                   </td>
@@ -341,6 +364,7 @@
                   <td class="py-2.5 px-3 text-center">
                     <div class="inline-flex items-center gap-1.5">
                       <button v-if="!isSold(item)" @click="openSellModal(item)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1 rounded font-medium transition">出貨</button>
+                      <button @click="openBatchEditModal(item)" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-1 rounded transition" title="調整該筆進貨單（新增/刪除明細）">調整進貨</button>
                       <button @click="openEditModal(item)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded transition">編輯</button>
                       <button @click="deleteItem(item.id)" class="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1 transition" title="刪除">✕</button>
                     </div>
@@ -348,10 +372,171 @@
                 </tr>
 
                 <tr v-if="filteredItems.length === 0">
-                  <td colspan="16" class="py-10 text-center text-slate-400">目前沒有符合條件的商品資料</td>
+                  <td colspan="17" class="py-10 text-center text-slate-400">目前沒有符合條件的商品資料</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <!-- ==================== 檢視模式 B：依進貨單分組檢視 ==================== -->
+        <section v-else class="space-y-4">
+          <div v-if="groupedBatches.length === 0" class="bg-white rounded-xl shadow-sm border border-slate-200 py-12 text-center text-slate-400 text-sm">
+            目前沒有符合條件的進貨單資料
+          </div>
+
+          <div v-for="batch in groupedBatches" :key="batch.key"
+               class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition hover:border-indigo-300">
+            
+            <!-- 進貨單主標頭列（點擊展開/收合） -->
+            <div @click="toggleBatchExpand(batch.key)"
+                 class="p-4 bg-slate-50/80 hover:bg-slate-100/70 cursor-pointer select-none flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80">
+              
+              <!-- 左側：進貨單識別資訊 -->
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="w-6 h-6 rounded-md bg-white border border-slate-200 flex items-center justify-center text-xs text-slate-500 font-bold shadow-2xs">
+                  {{ isBatchExpanded(batch.key) ? '▼' : '▶' }}
+                </span>
+
+                <span v-if="!batch.isUnassigned" class="font-mono text-xs sm:text-sm font-bold bg-indigo-600 text-white px-2.5 py-1 rounded-md shadow-2xs">
+                  {{ batch.batchId }}
+                </span>
+                <span v-else class="text-xs font-bold bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md">
+                  未編碼進貨單
+                </span>
+
+                <span class="text-xs font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                  📅 {{ batch.purchaseDate || '無日期' }}
+                </span>
+
+                <span v-for="s in batch.seriesList" :key="s"
+                      class="font-mono text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded">
+                  {{ s }}
+                </span>
+
+                <span v-if="batch.version" class="text-xs bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded">
+                  {{ batch.version }}
+                </span>
+                <span v-if="batch.source" class="text-xs bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded">
+                  {{ batch.source }}
+                </span>
+
+                <span v-if="batch.soldCount === batch.totalCount && batch.totalCount > 0"
+                      class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                  ✓ 已全數售出
+                </span>
+              </div>
+
+              <!-- 右側：銷售件數、成本與回本進度條 -->
+              <div class="flex flex-wrap items-center gap-4 sm:gap-6 ml-auto">
+                <!-- 已售進度 -->
+                <div class="text-right">
+                  <div class="text-[11px] text-slate-400">銷售件數</div>
+                  <div class="text-xs sm:text-sm font-bold text-slate-800 font-mono">
+                    已售 <span class="text-indigo-600">{{ batch.soldCount }}</span> / {{ batch.totalCount }} 件
+                    <span class="text-[11px] font-normal text-slate-400">(在庫 {{ batch.inStockCount }})</span>
+                  </div>
+                </div>
+
+                <!-- 總成本 vs 目前實收 -->
+                <div class="text-right">
+                  <div class="text-[11px] text-slate-400">總成本 / 目前實收</div>
+                  <div class="text-xs sm:text-sm font-mono font-bold">
+                    <span class="text-slate-600">${{ formatNum(batch.totalCost) }}</span>
+                    <span class="text-slate-300 mx-1">→</span>
+                    <span class="text-indigo-700">${{ formatNum(batch.totalReceived) }}</span>
+                  </div>
+                </div>
+
+                <!-- 回本進度條 -->
+                <div class="min-w-[165px] sm:min-w-[190px]">
+                  <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+                    <span :class="batch.isBreakEven ? 'text-emerald-600' : 'text-amber-600'">
+                      <template v-if="batch.isBreakEven">
+                        🎉 已回本 ({{ batch.netBalance >= 0 ? '+' : '' }}${{ formatNum(batch.netBalance) }})
+                      </template>
+                      <template v-else>
+                        尚差 ${{ formatNum(Math.abs(batch.netBalance)) }} 回本
+                      </template>
+                    </span>
+                    <span class="font-mono" :class="batch.isBreakEven ? 'text-emerald-600' : 'text-slate-600'">
+                      {{ batch.rawRecoveryPct }}%
+                    </span>
+                  </div>
+                  <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300"
+                         :class="batch.isBreakEven ? 'bg-emerald-500' : (batch.rawRecoveryPct >= 60 ? 'bg-indigo-500' : 'bg-amber-500')"
+                         :style="{ width: batch.progressBarWidth + '%' }">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 整單調整按鈕 -->
+                <button @click.stop="openBatchEditModal(batch.items[0])"
+                        class="text-xs bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 px-2.5 py-1.5 rounded-lg font-medium shadow-2xs transition shrink-0">
+                  📝 調整進貨
+                </button>
+              </div>
+            </div>
+
+            <!-- 進貨單內含商品明細表 -->
+            <div v-show="isBatchExpanded(batch.key)" class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+                <thead>
+                  <tr class="bg-slate-800/95 text-slate-200 text-xs">
+                    <th class="py-2 px-3">狀態</th>
+                    <th class="py-2 px-3">系列</th>
+                    <th class="py-2 px-3">品項</th>
+                    <th class="py-2 px-3">部位</th>
+                    <th class="py-2 px-3 text-right">重量 (g)</th>
+                    <th class="py-2 px-3 text-right">分攤進價</th>
+                    <th class="py-2 px-3 text-right border-r border-slate-700">預計標價</th>
+                    <th class="py-2 px-3 bg-slate-900/50">出貨日期</th>
+                    <th class="py-2 px-3 text-right bg-slate-900/50">售價</th>
+                    <th class="py-2 px-3 text-right bg-slate-900/50">實收</th>
+                    <th class="py-2 px-3 bg-slate-900/50">買家</th>
+                    <th class="py-2 px-3 text-right">單品淨利</th>
+                    <th class="py-2 px-3 text-center">操作</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="item in batch.items" :key="item.id" class="hover:bg-slate-50 transition">
+                    <td class="py-2 px-3">
+                      <span v-if="isSold(item)" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-0.5 rounded-full">已售出</span>
+                      <span v-else class="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-0.5 rounded-full">在庫中</span>
+                    </td>
+                    <td class="py-2 px-3 font-mono font-bold text-indigo-600">{{ item.series }}</td>
+                    <td class="py-2 px-3 font-bold text-slate-800">{{ item.name }}</td>
+                    <td class="py-2 px-3 text-xs text-slate-600">{{ item.part || '-' }}</td>
+                    <td class="py-2 px-3 text-right font-mono text-xs text-slate-600">
+                      <span v-if="hasWeight(item)">{{ item.weight }} g</span>
+                      <span v-else class="text-slate-300">-</span>
+                    </td>
+                    <td class="py-2 px-3 text-right font-mono text-slate-600">{{ formatNum(item.cost) }}</td>
+                    <td class="py-2 px-3 text-right font-mono font-medium text-slate-800 border-r border-slate-200">{{ formatNum(item.listPrice) }}</td>
+                    <td class="py-2 px-3 text-xs font-mono text-slate-500 bg-indigo-50/20">{{ normalizeDate(item.shipDate) || '-' }}</td>
+                    <td class="py-2 px-3 text-right font-mono text-slate-700 bg-indigo-50/20">{{ item.soldPrice !== '' && item.soldPrice !== null ? formatNum(item.soldPrice) : '-' }}</td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-indigo-700 bg-indigo-50/20">{{ item.actualReceived !== '' && item.actualReceived !== null ? formatNum(item.actualReceived) : '-' }}</td>
+                    <td class="py-2 px-3 text-xs font-medium text-slate-700 bg-indigo-50/20">{{ item.buyer || '-' }}</td>
+                    <td class="py-2 px-3 text-right font-mono font-bold">
+                      <template v-if="isSold(item)">
+                        <span :class="calcProfit(item) >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+                          {{ calcProfit(item) >= 0 ? '+' : '' }}{{ formatNum(calcProfit(item)) }}
+                        </span>
+                      </template>
+                      <span v-else class="text-slate-300">-</span>
+                    </td>
+                    <td class="py-2 px-3 text-center">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button v-if="!isSold(item)" @click="openSellModal(item)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1 rounded font-medium transition">出貨</button>
+                        <button @click="openEditModal(item)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded transition">編輯</button>
+                        <button @click="deleteItem(item.id)" class="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1 transition" title="刪除">✕</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       </main>
@@ -378,7 +563,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 class="font-bold text-slate-800">📦 系列拆賣組合範本庫 (共 {{ masterData.templates.length }} 組)</h3>
-              <p class="text-xs text-slate-400 mt-0.5">設定每盒拆出的各零件名稱、進價分攤比例 (%) 與預設標價</p>
+              <p class="text-xs text-slate-400 mt-0.5">設定每盒拆出的各零件名稱、分攤比例 (%) 與預設標價（編輯時可輸入整盒總價自動依比例分配）</p>
             </div>
             <input v-model="templateSearch" type="text" placeholder="搜尋範本系列或品名..." 
                    class="w-full sm:w-60 text-xs border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500">
@@ -576,8 +761,11 @@
   <div v-if="bundleModal.show" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl my-6 space-y-4">
       <div class="flex flex-wrap justify-between items-center border-b pb-3 gap-2">
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <h3 class="text-lg font-bold text-slate-800">📥 新增進貨商品</h3>
+          <span class="font-mono text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded">
+            進貨編號：{{ bundleModal.batchId }}
+          </span>
           <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
             <button type="button" class="px-3 py-1 rounded-md bg-emerald-600 text-white shadow-sm">
               📦 整盒拆賣模式
@@ -593,20 +781,20 @@
       <form @submit.prevent="saveBundleForm" class="space-y-4 text-sm">
         <div class="bg-emerald-50/60 p-4 rounded-xl border border-emerald-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold text-emerald-800">一、整盒共通資訊（選擇系列後自動帶入下方零件清單）</span>
+            <span class="text-xs font-bold text-emerald-800">一、整盒共通資訊（輸入總進價或總標價皆可依比例自動分配）</span>
             <span v-if="matchedTemplateName" class="text-xs bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-medium">
               ✓ 已套用範本：{{ matchedTemplateName }}
             </span>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-3">
             <div>
               <label class="block text-slate-600 text-xs mb-1">進貨日期 *</label>
               <input v-model="bundleModal.purchaseDate" @blur="bundleModal.purchaseDate = normalizeDate(bundleModal.purchaseDate)" type="text" required class="w-full border rounded-lg px-2.5 py-1.5 bg-white font-mono">
             </div>
             <div>
               <label class="block text-slate-600 text-xs mb-1">系列編號 *</label>
-              <input v-model="bundleModal.series" @input="onBundleSeriesChange" list="bundle-series-list" type="text" required placeholder="選擇或輸入如 UX-01" class="w-full border border-emerald-400 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700">
+              <input v-model="bundleModal.series" @input="onBundleSeriesChange" list="bundle-series-list" type="text" required placeholder="如 UX-01" class="w-full border border-emerald-400 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700">
               <datalist id="bundle-series-list">
                 <option v-for="t in masterData.templates" :key="t.series" :value="t.series">{{ t.boxName }}</option>
                 <option v-for="c in masterData.catalog" :key="'cat-' + c.series" :value="c.series">{{ c.name }}</option>
@@ -627,8 +815,12 @@
               </select>
             </div>
             <div>
-              <label class="block text-slate-600 text-xs mb-1">整盒總進價 (自動分攤) *</label>
-              <input v-model.number="bundleModal.totalCost" @input="recalculateBundleCosts" type="number" min="0" required class="w-full border border-indigo-400 rounded-lg px-2.5 py-1.5 bg-white font-bold text-indigo-700">
+              <label class="block text-slate-600 text-xs mb-1">整盒總進價 *</label>
+              <input v-model.number="bundleModal.totalCost" @input="recalculateBundleCosts" type="number" min="0" required class="w-full border border-indigo-400 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700">
+            </div>
+            <div>
+              <label class="block text-emerald-700 font-bold text-xs mb-1">整盒總標價 (按比例)</label>
+              <input v-model.number="bundleModal.totalListPrice" @input="recalculateBundleListPrices" type="number" min="0" placeholder="輸入自動分配" class="w-full border border-emerald-500 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-emerald-700">
             </div>
           </div>
         </div>
@@ -663,7 +855,7 @@
               <tbody class="divide-y divide-slate-100">
                 <tr v-for="(row, idx) in bundleModal.rows" :key="idx" :class="row.selected ? 'bg-white' : 'bg-slate-100/80 opacity-50'">
                   <td class="py-2 px-2.5 text-center">
-                    <input type="checkbox" v-model="row.selected" @change="recalculateBundleCosts" class="rounded text-indigo-600 cursor-pointer">
+                    <input type="checkbox" v-model="row.selected" @change="onBundleRowSelectChange" class="rounded text-indigo-600 cursor-pointer">
                   </td>
                   <td class="py-1.5 px-2">
                     <select v-model="row.part" class="w-full border border-slate-300 rounded px-2 py-1 bg-white">
@@ -680,13 +872,13 @@
                     </div>
                   </td>
                   <td class="py-1.5 px-2">
-                    <input v-model.number="row.ratio" @input="recalculateBundleCosts" :disabled="!row.selected" type="number" min="0" max="100" class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
+                    <input v-model.number="row.ratio" @input="onBundleRatioChange" :disabled="!row.selected" type="number" min="0" max="100" class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
                   </td>
                   <td class="py-1.5 px-2">
                     <input v-model.number="row.cost" :disabled="!row.selected" type="number" min="0" class="w-full border border-indigo-200 bg-indigo-50/40 rounded px-2 py-1 text-right font-mono font-bold text-indigo-700">
                   </td>
                   <td class="py-1.5 px-2">
-                    <input v-model.number="row.listPrice" :disabled="!row.selected" :required="row.selected" type="number" min="0" class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
+                    <input v-model.number="row.listPrice" @input="syncBundleTotalListPrice" :disabled="!row.selected" :required="row.selected" type="number" min="0" class="w-full border border-emerald-200 bg-emerald-50/30 rounded px-2 py-1 text-right font-mono font-bold text-slate-800">
                   </td>
                   <td class="py-1.5 px-2 text-center">
                     <button type="button" @click="removeBundleRow(idx)" class="text-slate-400 hover:text-rose-600">✕</button>
@@ -698,7 +890,7 @@
 
           <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              將建立 <strong class="text-indigo-600 text-sm">{{ selectedBundleCount }}</strong> 筆獨立商品庫存
+              將建立 <strong class="text-indigo-600 text-sm">{{ selectedBundleCount }}</strong> 筆獨立商品庫存（統一綁定進貨編號 <strong class="font-mono text-indigo-700">{{ bundleModal.batchId }}</strong>）
             </div>
             <div class="flex flex-wrap items-center gap-4 font-mono">
               <span>分攤進價合計：<strong :class="bundleAllocatedCostSum === bundleModal.totalCost ? 'text-slate-800' : 'text-amber-600'">${{ formatNum(bundleAllocatedCostSum) }}</strong> (整盒 ${{ formatNum(bundleModal.totalCost) }})</span>
@@ -722,8 +914,11 @@
   <div v-if="formModal.show" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-8">
       <div class="flex flex-wrap justify-between items-center border-b pb-3 mb-4 gap-2">
-        <div class="flex items-center gap-3">
-          <h3 class="text-lg font-bold text-slate-800">{{ formModal.isEdit ? '✏️ 編輯商品進銷存資料' : '📥 新增進貨商品' }}</h3>
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="text-lg font-bold text-slate-800">{{ formModal.isEdit ? '✏️ 編輯單品資料' : '📥 新增進貨商品' }}</h3>
+          <span v-if="formModal.data.batchId" class="font-mono text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded">
+            進貨編號：{{ formModal.data.batchId }}
+          </span>
           <div v-if="!formModal.isEdit" class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
             <button type="button" @click="switchToBundleAdd" class="px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
               📦 整盒拆賣模式
@@ -743,7 +938,11 @@
             <span class="text-[11px] text-indigo-600 font-medium">💡 系列與品項已啟用雙向自動連動</span>
           </div>
           
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-slate-600 text-xs mb-1">進貨編號</label>
+              <input v-model="formModal.data.batchId" type="text" placeholder="PO-..." class="w-full border rounded-lg px-3 py-1.5 bg-white font-mono text-xs text-indigo-700 font-bold">
+            </div>
             <div>
               <label class="block text-slate-600 text-xs mb-1">進貨日期 (YYYY/MM/DD)</label>
               <input v-model="formModal.data.purchaseDate" @blur="formModal.data.purchaseDate = normalizeDate(formModal.data.purchaseDate)" type="text" placeholder="2026/11/26" class="w-full border rounded-lg px-3 py-1.5 bg-white font-mono">
@@ -838,6 +1037,151 @@
     </div>
   </div>
 
+  <!-- ==================== Modal 1C: 整筆進貨單調整視窗 ==================== -->
+  <div v-if="batchEditModal.show" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-2xl my-6 space-y-4">
+      <div class="flex flex-wrap justify-between items-center border-b pb-3 gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="text-lg font-bold text-slate-800">📝 調整整筆進貨單明細</h3>
+          <span class="font-mono text-xs font-bold bg-indigo-600 text-white px-2.5 py-1 rounded">
+            進貨編號：{{ batchEditModal.batchId }}
+          </span>
+        </div>
+        <button @click="batchEditModal.show = false" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      </div>
+
+      <form @submit.prevent="saveBatchEdit" class="space-y-4 text-sm">
+        <div class="bg-indigo-50/60 p-4 rounded-xl border border-indigo-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-indigo-800">一、本批進貨共通資訊（儲存後將同步套用至本單所有商品）</span>
+            <span class="text-xs text-slate-500">共 {{ batchEditModal.rows.length }} 件商品</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label class="block text-slate-600 text-xs mb-1">進貨日期 *</label>
+              <input v-model="batchEditModal.purchaseDate" @blur="batchEditModal.purchaseDate = normalizeDate(batchEditModal.purchaseDate)" type="text" required class="w-full border rounded-lg px-2.5 py-1.5 bg-white font-mono">
+            </div>
+            <div>
+              <label class="block text-slate-600 text-xs mb-1">版本</label>
+              <select v-model="batchEditModal.version" class="w-full border rounded-lg px-2.5 py-1.5 bg-white">
+                <option value="">請選擇</option>
+                <option v-for="v in masterData.versions" :key="v" :value="v">{{ v }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-600 text-xs mb-1">進貨來源</label>
+              <select v-model="batchEditModal.source" class="w-full border rounded-lg px-2.5 py-1.5 bg-white">
+                <option value="">請選擇</option>
+                <option v-for="s in masterData.sources" :key="s" :value="s">{{ s }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-600 text-xs mb-1">整批總進價 (重算用)</label>
+              <input v-model.number="batchEditModal.totalCost" type="number" min="0" class="w-full border border-indigo-400 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700">
+            </div>
+            <div class="flex flex-col justify-end">
+              <div class="flex gap-1.5">
+                <button type="button" @click="reallocateBatchCost('byListPrice')" title="依照各零件目前標價比例重新分配總進價"
+                        class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs py-1.5 px-2 rounded-lg font-medium transition">
+                  依標價重算進價
+                </button>
+                <button type="button" @click="reallocateBatchCost('equal')" title="平均分攤總進價至本單每件商品"
+                        class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs py-1.5 px-2 rounded-lg transition">
+                  均分
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-700">二、進貨商品明細（可直接修改、補新增漏打品項，或刪除多打項目）</span>
+            <button type="button" @click="addBatchEditRow" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-medium shadow-sm transition">
+              + 新增漏打零件/品項
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+              <thead>
+                <tr class="bg-slate-800 text-slate-200">
+                  <th class="py-2 px-2.5 w-16">狀態</th>
+                  <th class="py-2 px-2.5 w-28">系列 *</th>
+                  <th class="py-2 px-2.5 w-28">部位</th>
+                  <th class="py-2 px-2.5">品項名稱 *</th>
+                  <th class="py-2 px-2.5 w-24">重量 (g)</th>
+                  <th class="py-2 px-2.5 w-24 text-right">進價 *</th>
+                  <th class="py-2 px-2.5 w-24 text-right">標價 *</th>
+                  <th class="py-2 px-2 text-center w-10">刪除</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="(row, idx) in batchEditModal.rows" :key="row.id" :class="row.isNew ? 'bg-emerald-50/40' : 'bg-white'">
+                  <td class="py-2 px-2.5">
+                    <span v-if="isSold(row)" class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-1.5 py-0.5 rounded">已售出</span>
+                    <span v-else-if="row.isNew" class="bg-indigo-100 text-indigo-800 text-[11px] font-bold px-1.5 py-0.5 rounded">補新增</span>
+                    <span v-else class="bg-amber-100 text-amber-800 text-[11px] font-bold px-1.5 py-0.5 rounded">在庫中</span>
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <input v-model="row.series" @input="onBatchRowSeriesInput(row)" list="batch-edit-series-list" type="text" required placeholder="如 UX-01" class="w-full border border-slate-300 rounded px-2 py-1 font-mono font-bold text-indigo-700">
+                    <datalist id="batch-edit-series-list">
+                      <option v-for="c in masterData.catalog" :key="c.series" :value="c.series">{{ c.name }}</option>
+                    </datalist>
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <select v-model="row.part" class="w-full border border-slate-300 rounded px-2 py-1 bg-white">
+                      <option value="">無</option>
+                      <option v-for="p in masterData.parts" :key="p" :value="p">{{ p }}</option>
+                    </select>
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <input v-model="row.name" type="text" required placeholder="輸入零件/品項名稱" class="w-full border border-slate-300 rounded px-2.5 py-1 font-medium text-slate-800">
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <div class="relative">
+                      <input v-model.number="row.weight" type="number" step="0.01" min="0" placeholder="選填" class="w-full border border-slate-300 rounded px-2 py-1 pr-5 font-mono">
+                      <span class="absolute right-1.5 top-1 text-slate-400">g</span>
+                    </div>
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <input v-model.number="row.cost" @input="syncBatchEditTotalCost" type="number" min="0" required class="w-full border border-indigo-200 bg-indigo-50/30 rounded px-2 py-1 text-right font-mono font-bold text-indigo-700">
+                  </td>
+                  <td class="py-1.5 px-2">
+                    <input v-model.number="row.listPrice" type="number" min="0" required class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono font-bold text-slate-800">
+                  </td>
+                  <td class="py-1.5 px-2 text-center">
+                    <button v-if="!isSold(row)" type="button" @click="removeBatchEditRow(idx)" class="text-slate-400 hover:text-rose-600 font-bold px-1.5 py-0.5" title="刪除此筆項目">✕</button>
+                    <span v-else class="text-[11px] text-slate-300" title="已售出項目不可直接刪除">鎖定</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              調整後本單共 <strong class="text-indigo-600 text-sm">{{ batchEditModal.rows.length }}</strong> 件商品
+            </div>
+            <div class="flex flex-wrap items-center gap-4 font-mono">
+              <span>明細進價加總：<strong class="text-slate-800">${{ formatNum(batchEditCostSum) }}</strong></span>
+              <span>明細標價加總：<strong class="text-indigo-600">${{ formatNum(batchEditListPriceSum) }}</strong></span>
+              <span>預估總毛利：<strong class="text-emerald-600">+${{ formatNum(batchEditListPriceSum - batchEditCostSum) }}</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button type="button" @click="batchEditModal.show = false" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+          <button type="submit" :disabled="batchEditModal.rows.length === 0" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg font-bold shadow-sm">
+            儲存進貨單調整並同步
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== Modal 2: 快速出貨視窗 ==================== -->
   <div v-if="sellModal.show" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4 text-sm">
@@ -907,23 +1251,35 @@
       </div>
 
       <form @submit.prevent="saveTemplateForm" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-          <div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div class="sm:col-span-3">
             <label class="block text-slate-600 text-xs mb-1">系列編號 *</label>
             <input v-model="templateModal.data.series" :disabled="templateModal.isEdit" type="text" required placeholder="如 UX-01" class="w-full border rounded-lg px-3 py-1.5 bg-white font-mono font-bold text-indigo-700 disabled:bg-slate-100">
           </div>
-          <div class="sm:col-span-2">
+          <div class="sm:col-span-5">
             <label class="block text-slate-600 text-xs mb-1">整盒商品名稱 *</label>
             <input v-model="templateModal.data.boxName" type="text" required placeholder="如 蒼龍勇士 1-60A 啟動組" class="w-full border rounded-lg px-3 py-1.5 bg-white font-bold">
+          </div>
+          <div class="sm:col-span-4">
+            <label class="block text-indigo-700 font-bold text-xs mb-1">整盒總標價 (依比例分配)</label>
+            <div class="relative">
+              <span class="absolute left-2.5 top-1.5 text-xs text-slate-400">$</span>
+              <input v-model.number="templateModal.data.totalListPrice" @input="distributeTemplatePrices" type="number" min="0" placeholder="輸入總價自動分配" class="w-full border border-indigo-400 rounded-lg pl-6 pr-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+            </div>
           </div>
         </div>
 
         <div class="space-y-2">
-          <div class="flex justify-between items-center">
-            <span class="text-xs font-bold text-slate-700">拆出零件清單與成本分攤設定</span>
-            <button type="button" @click="addTemplatePartRow" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded font-medium">
-              + 新增零件列
-            </button>
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <span class="text-xs font-bold text-slate-700">拆出零件清單與比例設定</span>
+            <div class="flex items-center gap-2">
+              <button type="button" @click="distributeTemplatePrices" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded font-medium">
+                ↻ 依比例重新分配標價
+              </button>
+              <button type="button" @click="addTemplatePartRow" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded font-medium">
+                + 新增零件列
+              </button>
+            </div>
           </div>
 
           <div class="border border-slate-200 rounded-xl overflow-hidden">
@@ -932,7 +1288,7 @@
                 <tr class="bg-slate-800 text-slate-200">
                   <th class="py-2 px-2.5 w-28">部位</th>
                   <th class="py-2 px-2.5">零件品項名稱 *</th>
-                  <th class="py-2 px-2.5 w-24 text-right">成本佔比 %</th>
+                  <th class="py-2 px-2.5 w-24 text-right">佔比 %</th>
                   <th class="py-2 px-2.5 w-24 text-right">預設標價</th>
                   <th class="py-2 px-2 text-center w-8"></th>
                 </tr>
@@ -948,24 +1304,29 @@
                     <input v-model="p.name" type="text" required placeholder="例：蒼龍勇士 / 1-60 / A" class="w-full border border-slate-300 rounded px-2.5 py-1">
                   </td>
                   <td class="py-1.5 px-2">
-                    <input v-model.number="p.ratio" type="number" min="0" max="100" required class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
+                    <input v-model.number="p.ratio" @input="distributeTemplatePrices" type="number" min="0" max="100" required class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
                   </td>
                   <td class="py-1.5 px-2">
-                    <input v-model.number="p.listPrice" type="number" min="0" required class="w-full border border-slate-300 rounded px-2 py-1 text-right font-mono">
+                    <input v-model.number="p.listPrice" @input="syncTemplateTotalFromParts" type="number" min="0" required class="w-full border border-indigo-200 bg-indigo-50/30 rounded px-2 py-1 text-right font-mono font-bold text-slate-800">
                   </td>
                   <td class="py-1.5 px-2 text-center">
-                    <button v-if="templateModal.data.parts.length > 1" type="button" @click="templateModal.data.parts.splice(idx, 1)" class="text-slate-400 hover:text-rose-600">✕</button>
+                    <button v-if="templateModal.data.parts.length > 1" type="button" @click="removeTemplatePartRow(idx)" class="text-slate-400 hover:text-rose-600">✕</button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div class="flex justify-between items-center text-xs px-1">
-            <span class="text-slate-400">建議比例總和為 100%（系統會依比例自動換算進價）</span>
-            <span class="font-mono font-bold" :class="templateRatioSum === 100 ? 'text-emerald-600' : 'text-amber-600'">
-              目前比例合計：{{ templateRatioSum }}%
-            </span>
+          <div class="flex flex-wrap justify-between items-center text-xs px-1 gap-2">
+            <span class="text-slate-400">修改上方「整盒總標價」或「佔比 %」皆會自動按比例換算各零件標價</span>
+            <div class="flex items-center gap-3 font-mono font-bold">
+              <span :class="templateRatioSum === 100 ? 'text-emerald-600' : 'text-amber-600'">
+                比例合計：{{ templateRatioSum }}%
+              </span>
+              <span class="text-indigo-600">
+                標價合計：${{ formatNum(templateListPriceSum) }}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -979,1003 +1340,6 @@
 
 </div>
 
-<script>
-const { createApp, ref, computed, watch, onMounted } = Vue;
-
-createApp({
-  setup() {
-    const isAuthenticated = ref(false);
-    const loginPasswordInput = ref('');
-    const isLoggingIn = ref(false);
-    const loginError = ref('');
-    const showEndpointInput = ref(false);
-
-    const activeTab = ref('inventory');
-    const mobileMenuOpen = ref(false);
-    const showPassword = ref(false);
-
-    const autoSyncEnabled = ref(true);
-    let isRemoteUpdating = false;
-    let autoSyncTimer = null;
-
-    const defaultTemplates = [
-      {
-        series: 'UX-01',
-        boxName: '蒼龍勇士 1-60A 啟動組',
-        parts: [
-          { part: '上蓋', name: '蒼龍勇士', ratio: 45, listPrice: 220 },
-          { part: '固鎖', name: '1-60', ratio: 20, listPrice: 100 },
-          { part: '軸心', name: 'A (Accel)', ratio: 20, listPrice: 120 },
-          { part: '發射器', name: '拉條發射器', ratio: 15, listPrice: 80 }
-        ]
-      },
-      {
-        series: 'BX-35-04',
-        boxName: '魔導神杖 4-70DB',
-        parts: [
-          { part: '上蓋', name: '魔導神杖', ratio: 50, listPrice: 200 },
-          { part: '固鎖', name: '4-70', ratio: 20, listPrice: 80 },
-          { part: '軸心', name: 'DB (Disc Ball)', ratio: 30, listPrice: 120 }
-        ]
-      }
-    ];
-
-    const masterData = ref({
-      templates: JSON.parse(JSON.stringify(defaultTemplates)),
-      catalog: [
-        { series: 'UX-19', name: '彈丸獅鷲 H' },
-        { series: 'BX-35-04', name: '魔導神杖' }
-      ],
-      versions: ['日版', '港版', '代理版', '台版', '韓版'],
-      parts: ['上蓋', '固鎖', '軸心', '發射器', '全新盒', '整組無盒', 'QR碼/簽紙'],
-      sources: ['抽抽樂', '夾娃娃機', '門市購買', '批發進貨', '網拍收購', '拆盒自留']
-    });
-
-    const items = ref([]);
-    const searchQuery = ref('');
-    const filterStatus = ref('ALL');
-    const filterVersion = ref('');
-    const filterPart = ref('');
-    const filterSource = ref('');
-
-    const sortField = ref('');
-    const sortOrder = ref('desc');
-
-    const sortPreset = computed({
-      get() {
-        return sortField.value ? `${sortField.value}:${sortOrder.value}` : '';
-      },
-      set(val) {
-        if (!val) {
-          sortField.value = '';
-          sortOrder.value = 'desc';
-        } else {
-          const [field, order] = val.split(':');
-          sortField.value = field;
-          sortOrder.value = order;
-        }
-      }
-    });
-
-    const toggleDateSort = (field) => {
-      if (sortField.value !== field) {
-        sortField.value = field;
-        sortOrder.value = 'desc';
-      } else if (sortOrder.value === 'desc') {
-        sortOrder.value = 'asc';
-      } else {
-        sortField.value = '';
-        sortOrder.value = 'desc';
-      }
-    };
-
-    const newPair = ref({ series: '', name: '' });
-    const catalogSearch = ref('');
-    const templateSearch = ref('');
-    const newOptionText = ref({ source: '', version: '', part: '' });
-
-    const showImportModal = ref(false);
-    const pasteRawText = ref('');
-    const syncState = ref('local');
-    const syncErrorMsg = ref('');
-    const lastSyncTime = ref(localStorage.getItem('bey_ims_last_sync') || '');
-
-    const apiConfig = ref({
-      endpoint: localStorage.getItem('bey_ims_endpoint') || '',
-      token: sessionStorage.getItem('bey_ims_session_token') || ''
-    });
-
-    const hasSavedEndpoint = computed(() => Boolean(apiConfig.value.endpoint && apiConfig.value.endpoint.trim() !== ''));
-
-    const formModal = ref({ show: false, isEdit: false, data: {} });
-    const bundleModal = ref({
-      show: false,
-      purchaseDate: '',
-      series: '',
-      version: '',
-      source: '',
-      totalCost: 0,
-      rows: []
-    });
-    const matchedTemplateName = ref('');
-
-    const templateModal = ref({
-      show: false,
-      isEdit: false,
-      data: { series: '', boxName: '', parts: [] }
-    });
-
-    const sellModal = ref({ show: false, item: null, shipDate: '', soldPrice: 0, actualReceived: 0, buyer: '' });
-
-    const hasWeight = (item) => item.weight !== '' && item.weight !== null && item.weight !== undefined && !isNaN(Number(item.weight));
-
-    const getTodayStr = () => {
-      const d = new Date();
-      return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
-    };
-
-    const normalizeDate = (val) => {
-      if (!val) return '';
-      const str = String(val).trim();
-      const match = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-      if (match) {
-        return `${match[1]}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}`;
-      }
-      if (str.includes('GMT') || /^[A-Za-z]{3}\s+[A-Za-z]{3}\s+\d{1,2}\s+\d{4}/.test(str)) {
-        const parsed = new Date(str);
-        if (!isNaN(parsed.getTime())) {
-          return `${parsed.getFullYear()}/${String(parsed.getMonth() + 1).padStart(2, '0')}/${String(parsed.getDate()).padStart(2, '0')}`;
-        }
-      }
-      return str;
-    };
-
-    const cleanItemsList = (list) => {
-      if (!Array.isArray(list)) return [];
-      return list.map(i => ({
-        ...i,
-        weight: i.weight === '' || i.weight === null || i.weight === undefined ? '' : Number(i.weight),
-        purchaseDate: normalizeDate(i.purchaseDate),
-        shipDate: normalizeDate(i.shipDate)
-      }));
-    };
-
-    const mergeMasterData = (incoming) => {
-      if (!incoming) return;
-      masterData.value = {
-        templates: Array.isArray(incoming.templates) && incoming.templates.length ? incoming.templates : masterData.value.templates,
-        catalog: Array.isArray(incoming.catalog) && incoming.catalog.length ? incoming.catalog : masterData.value.catalog,
-        versions: Array.isArray(incoming.versions) && incoming.versions.length ? incoming.versions : masterData.value.versions,
-        parts: Array.isArray(incoming.parts) && incoming.parts.length ? incoming.parts : masterData.value.parts,
-        sources: Array.isArray(incoming.sources) && incoming.sources.length ? incoming.sources : masterData.value.sources
-      };
-    };
-
-    const initDefaultItems = () => {
-      isRemoteUpdating = true;
-      items.value = [
-        {
-          id: 'ITEM-001',
-          purchaseDate: '2026/11/20',
-          series: 'UX-19',
-          name: '彈丸獅鷲 H',
-          version: '港版',
-          part: '全新盒',
-          weight: '',
-          source: '網拍收購',
-          cost: 200,
-          listPrice: 1000,
-          shipDate: '2026/11/23',
-          soldPrice: 850,
-          actualReceived: 850,
-          buyer: '7-11 昌緒'
-        }
-      ];
-      setTimeout(() => { isRemoteUpdating = false; }, 100);
-    };
-
-    const loadLocalCache = () => {
-      isRemoteUpdating = true;
-      const savedMaster = localStorage.getItem('bey_ims_master_data');
-      if (savedMaster) mergeMasterData(JSON.parse(savedMaster));
-
-      const savedItems = localStorage.getItem('bey_ims_items');
-      if (savedItems) {
-        items.value = cleanItemsList(JSON.parse(savedItems));
-      } else {
-        initDefaultItems();
-      }
-      setTimeout(() => { isRemoteUpdating = false; }, 100);
-    };
-
-    // 防抖動即時自動同步
-    const scheduleAutoSync = () => {
-      if (isRemoteUpdating || !isAuthenticated.value || !autoSyncEnabled.value) return;
-      if (!apiConfig.value.endpoint || !apiConfig.value.token) return;
-
-      syncState.value = 'syncing';
-      if (autoSyncTimer) clearTimeout(autoSyncTimer);
-      autoSyncTimer = setTimeout(() => {
-        syncToCloud(true);
-      }, 800);
-    };
-
-    onMounted(async () => {
-      localStorage.removeItem('bey_ims_token');
-      try {
-        const res = await fetch('./config.json');
-        if (res.ok) {
-          const ext = await res.json();
-          isRemoteUpdating = true;
-          mergeMasterData(ext);
-          setTimeout(() => { isRemoteUpdating = false; }, 100);
-        }
-      } catch (e) {}
-
-      if (apiConfig.value.endpoint && apiConfig.value.token) {
-        loadLocalCache();
-        isAuthenticated.value = true;
-        pullFromCloud(true);
-      } else if (sessionStorage.getItem('bey_ims_offline_mode') === '1') {
-        loadLocalCache();
-        isAuthenticated.value = true;
-      }
-    });
-
-    watch(items, (val) => {
-      localStorage.setItem('bey_ims_items', JSON.stringify(val));
-      scheduleAutoSync();
-    }, { deep: true });
-
-    watch(masterData, (val) => {
-      localStorage.setItem('bey_ims_master_data', JSON.stringify(val));
-      scheduleAutoSync();
-    }, { deep: true });
-
-    watch(() => apiConfig.value.endpoint, (val) => localStorage.setItem('bey_ims_endpoint', val));
-    watch(() => apiConfig.value.token, (val) => {
-      if (val) sessionStorage.setItem('bey_ims_session_token', val);
-      else sessionStorage.removeItem('bey_ims_session_token');
-    });
-
-    const handleLogin = async () => {
-      loginError.value = '';
-      const url = (apiConfig.value.endpoint || '').trim();
-      const pwd = (loginPasswordInput.value || '').trim();
-
-      if (!url) {
-        loginError.value = '請輸入 Google Apps Script Web App URL';
-        showEndpointInput.value = true;
-        return;
-      }
-      if (!pwd) {
-        loginError.value = '請輸入管理介面密碼';
-        return;
-      }
-
-      isLoggingIn.value = true;
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: pwd, action: 'PULL_ALL' })
-        });
-        const data = await res.json();
-
-        if (!data.ok) {
-          loginError.value = data.error || '密碼錯誤，無法存取資料庫';
-          isLoggingIn.value = false;
-          return;
-        }
-
-        apiConfig.value.endpoint = url;
-        apiConfig.value.token = pwd;
-        sessionStorage.setItem('bey_ims_session_token', pwd);
-        sessionStorage.removeItem('bey_ims_offline_mode');
-
-        isRemoteUpdating = true;
-        if (Array.isArray(data.items)) items.value = cleanItemsList(data.items);
-        if (data.masterData) mergeMasterData(data.masterData);
-        setTimeout(() => { isRemoteUpdating = false; }, 150);
-
-        syncState.value = 'synced';
-        lastSyncTime.value = data.serverTime || `${getTodayStr()} 登入同步`;
-        localStorage.setItem('bey_ims_last_sync', lastSyncTime.value);
-
-        loginPasswordInput.value = '';
-        isAuthenticated.value = true;
-      } catch (err) {
-        loginError.value = '無法連線至資料庫，請確認 Web App URL 是否正確';
-        showEndpointInput.value = true;
-      } finally {
-        isLoggingIn.value = false;
-      }
-    };
-
-    const enterOfflineDemo = () => {
-      loadLocalCache();
-      sessionStorage.setItem('bey_ims_offline_mode', '1');
-      isAuthenticated.value = true;
-    };
-
-    const logout = () => {
-      apiConfig.value.token = '';
-      loginPasswordInput.value = '';
-      sessionStorage.removeItem('bey_ims_session_token');
-      sessionStorage.removeItem('bey_ims_offline_mode');
-      isAuthenticated.value = false;
-    };
-
-    const ensureAuthReady = () => {
-      if (!apiConfig.value.endpoint || !apiConfig.value.token) {
-        activeTab.value = 'syncBackup';
-        syncErrorMsg.value = '請確認資料庫網址與管理密碼皆已填寫';
-        return false;
-      }
-      return true;
-    };
-
-    const pullFromCloud = async (silent = false) => {
-      if (!ensureAuthReady()) return;
-      syncState.value = 'syncing';
-      syncErrorMsg.value = '';
-      try {
-        const res = await fetch(apiConfig.value.endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: apiConfig.value.token, action: 'PULL_ALL' })
-        });
-        const data = await res.json();
-        if (!data.ok) {
-          syncState.value = 'error';
-          syncErrorMsg.value = data.error || '讀取失敗';
-          if (!silent) alert(syncErrorMsg.value);
-          return;
-        }
-        isRemoteUpdating = true;
-        if (Array.isArray(data.items)) items.value = cleanItemsList(data.items);
-        if (data.masterData) mergeMasterData(data.masterData);
-        setTimeout(() => { isRemoteUpdating = false; }, 150);
-
-        syncState.value = 'synced';
-        lastSyncTime.value = data.serverTime || `${getTodayStr()} 同步完成`;
-        localStorage.setItem('bey_ims_last_sync', lastSyncTime.value);
-        if (!silent) alert('已從 Google 試算表載入最新資料！');
-      } catch (err) {
-        syncState.value = 'error';
-        syncErrorMsg.value = '網路連線異常或網址錯誤';
-        if (!silent) alert(syncErrorMsg.value);
-      }
-    };
-
-    const syncToCloud = async (silent = false) => {
-      if (!ensureAuthReady()) return;
-      syncState.value = 'syncing';
-      syncErrorMsg.value = '';
-      try {
-        const payloadItems = cleanItemsList(items.value);
-        const res = await fetch(apiConfig.value.endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            token: apiConfig.value.token,
-            action: 'SYNC_ALL',
-            items: payloadItems,
-            masterData: masterData.value
-          })
-        });
-        const data = await res.json();
-        if (!data.ok) {
-          syncState.value = 'error';
-          syncErrorMsg.value = data.error || '同步失敗';
-          if (!silent) alert(syncErrorMsg.value);
-          return;
-        }
-        syncState.value = 'synced';
-        lastSyncTime.value = data.serverTime || `${getTodayStr()} 同步完成`;
-        localStorage.setItem('bey_ims_last_sync', lastSyncTime.value);
-        if (!silent) alert('資料已同步更新至 Google 試算表！');
-      } catch (err) {
-        syncState.value = 'error';
-        syncErrorMsg.value = '網路連線異常或網址錯誤';
-        if (!silent) alert(syncErrorMsg.value);
-      }
-    };
-
-    // ==================== 整盒拆賣批次新增邏輯 ====================
-    const createStandardRows = (baseName = '') => [
-      { selected: true, part: '上蓋', name: baseName, weight: '', ratio: 45, cost: 0, listPrice: 0 },
-      { selected: true, part: '固鎖', name: '', weight: '', ratio: 20, cost: 0, listPrice: 0 },
-      { selected: true, part: '軸心', name: '', weight: '', ratio: 20, cost: 0, listPrice: 0 },
-      { selected: true, part: '發射器', name: '拉條發射器', weight: '', ratio: 15, cost: 0, listPrice: 0 }
-    ];
-
-    const recalculateBundleCosts = () => {
-      const total = Number(bundleModal.value.totalCost) || 0;
-      const activeRows = bundleModal.value.rows.filter(r => r.selected);
-      if (activeRows.length === 0) {
-        bundleModal.value.rows.forEach(r => { if (!r.selected) r.cost = 0; });
-        return;
-      }
-
-      const ratioSum = activeRows.reduce((s, r) => s + (Number(r.ratio) || 0), 0);
-      let allocated = 0;
-
-      activeRows.forEach((row, idx) => {
-        if (idx === activeRows.length - 1) {
-          row.cost = Math.max(0, total - allocated);
-        } else {
-          const share = ratioSum > 0
-            ? Math.round((total * (Number(row.ratio) || 0)) / ratioSum)
-            : Math.round(total / activeRows.length);
-          row.cost = share;
-          allocated += share;
-        }
-      });
-
-      bundleModal.value.rows.forEach(r => {
-        if (!r.selected) r.cost = 0;
-      });
-    };
-
-    const onBundleSeriesChange = () => {
-      const s = (bundleModal.value.series || '').trim();
-      if (!s) {
-        matchedTemplateName.value = '';
-        return;
-      }
-      const tpl = masterData.value.templates.find(t => t.series.toLowerCase() === s.toLowerCase());
-      if (tpl) {
-        bundleModal.value.series = tpl.series;
-        matchedTemplateName.value = tpl.boxName;
-        bundleModal.value.rows = tpl.parts.map(p => ({
-          selected: true,
-          part: p.part,
-          name: p.name,
-          weight: '',
-          ratio: Number(p.ratio) || 0,
-          cost: 0,
-          listPrice: Number(p.listPrice) || 0
-        }));
-        recalculateBundleCosts();
-        return;
-      }
-
-      matchedTemplateName.value = '';
-      const cat = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      if (cat && bundleModal.value.rows.length > 0 && !bundleModal.value.rows[0].name) {
-        bundleModal.value.rows[0].name = cat.name;
-      }
-    };
-
-    const resetDefaultBeybladeParts = () => {
-      const s = (bundleModal.value.series || '').trim();
-      const cat = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      bundleModal.value.rows = createStandardRows(cat ? cat.name : '');
-      recalculateBundleCosts();
-    };
-
-    const addBundleRow = () => {
-      bundleModal.value.rows.push({
-        selected: true,
-        part: masterData.value.parts[0] || '上蓋',
-        name: '',
-        weight: '',
-        ratio: 10,
-        cost: 0,
-        listPrice: 0
-      });
-      recalculateBundleCosts();
-    };
-
-    const removeBundleRow = (idx) => {
-      bundleModal.value.rows.splice(idx, 1);
-      recalculateBundleCosts();
-    };
-
-    const selectedBundleCount = computed(() => bundleModal.value.rows.filter(r => r.selected).length);
-    const bundleAllocatedCostSum = computed(() => bundleModal.value.rows.filter(r => r.selected).reduce((s, r) => s + (Number(r.cost) || 0), 0));
-    const bundleListPriceSum = computed(() => bundleModal.value.rows.filter(r => r.selected).reduce((s, r) => s + (Number(r.listPrice) || 0), 0));
-
-    const openAddModal = (mode = 'bundle') => {
-      if (mode === 'bundle') {
-        matchedTemplateName.value = '';
-        bundleModal.value = {
-          show: true,
-          purchaseDate: getTodayStr(),
-          series: '',
-          version: masterData.value.versions[0] || '',
-          source: masterData.value.sources[0] || '',
-          totalCost: 0,
-          rows: createStandardRows('')
-        };
-      } else {
-        formModal.value = {
-          show: true,
-          isEdit: false,
-          data: {
-            id: 'ITEM-' + Date.now().toString().slice(-6),
-            purchaseDate: getTodayStr(),
-            series: '',
-            name: '',
-            version: masterData.value.versions[0] || '',
-            part: masterData.value.parts[0] || '',
-            weight: '',
-            source: masterData.value.sources[0] || '',
-            cost: 0,
-            listPrice: 0,
-            shipDate: '',
-            soldPrice: '',
-            actualReceived: '',
-            buyer: ''
-          }
-        };
-      }
-    };
-
-    const switchToSingleAdd = () => {
-      bundleModal.value.show = false;
-      openAddModal('single');
-    };
-
-    const switchToBundleAdd = () => {
-      formModal.value.show = false;
-      openAddModal('bundle');
-    };
-
-    const saveBundleForm = () => {
-      const activeRows = bundleModal.value.rows.filter(r => r.selected);
-      if (activeRows.length === 0) return;
-
-      const batchPrefix = Date.now().toString().slice(-5);
-      const pDate = normalizeDate(bundleModal.value.purchaseDate);
-      const seriesStr = (bundleModal.value.series || '').trim();
-
-      [...activeRows].reverse().forEach((row, revIdx) => {
-        const idx = activeRows.length - revIdx;
-        items.value.unshift({
-          id: `ITEM-${batchPrefix}-${idx}`,
-          purchaseDate: pDate,
-          series: seriesStr,
-          name: (row.name || '').trim(),
-          version: bundleModal.value.version,
-          part: row.part,
-          weight: row.weight === '' || row.weight === null || isNaN(Number(row.weight)) ? '' : Number(row.weight),
-          source: bundleModal.value.source,
-          cost: Number(row.cost) || 0,
-          listPrice: Number(row.listPrice) || 0,
-          shipDate: '',
-          soldPrice: '',
-          actualReceived: '',
-          buyer: ''
-        });
-      });
-
-      bundleModal.value.show = false;
-    };
-
-    // ==================== 系列拆盒組合範本維護 ====================
-    const filteredTemplates = computed(() => {
-      const q = templateSearch.value.toLowerCase().trim();
-      if (!q) return masterData.value.templates;
-      return masterData.value.templates.filter(t =>
-        t.series.toLowerCase().includes(q) ||
-        (t.boxName || '').toLowerCase().includes(q) ||
-        t.parts.some(p => p.name.toLowerCase().includes(q))
-      );
-    });
-
-    const templateRatioSum = computed(() => {
-      return templateModal.value.data.parts.reduce((s, p) => s + (Number(p.ratio) || 0), 0);
-    });
-
-    const openTemplateModal = (tpl) => {
-      if (tpl) {
-        templateModal.value = {
-          show: true,
-          isEdit: true,
-          data: JSON.parse(JSON.stringify(tpl))
-        };
-      } else {
-        templateModal.value = {
-          show: true,
-          isEdit: false,
-          data: {
-            series: '',
-            boxName: '',
-            parts: [
-              { part: '上蓋', name: '', ratio: 45, listPrice: 200 },
-              { part: '固鎖', name: '', ratio: 20, listPrice: 80 },
-              { part: '軸心', name: '', ratio: 20, listPrice: 100 },
-              { part: '發射器', name: '拉條發射器', ratio: 15, listPrice: 80 }
-            ]
-          }
-        };
-      }
-    };
-
-    const addTemplatePartRow = () => {
-      templateModal.value.data.parts.push({
-        part: masterData.value.parts[0] || '上蓋',
-        name: '',
-        ratio: 0,
-        listPrice: 0
-      });
-    };
-
-    const saveTemplateForm = () => {
-      const payload = {
-        series: templateModal.value.data.series.trim(),
-        boxName: templateModal.value.data.boxName.trim(),
-        parts: templateModal.value.data.parts.map(p => ({
-          part: p.part,
-          name: p.name.trim(),
-          ratio: Number(p.ratio) || 0,
-          listPrice: Number(p.listPrice) || 0
-        }))
-      };
-
-      const idx = masterData.value.templates.findIndex(t => t.series.toLowerCase() === payload.series.toLowerCase());
-      if (idx !== -1) {
-        masterData.value.templates[idx] = payload;
-      } else {
-        masterData.value.templates.unshift(payload);
-      }
-      templateModal.value.show = false;
-    };
-
-    const deleteTemplate = (series) => {
-      if (confirm(`確定要刪除「${series}」的拆盒範本嗎？`)) {
-        masterData.value.templates = masterData.value.templates.filter(t => t.series !== series);
-      }
-    };
-
-    // ==================== 單品連動與基本選單維護 ====================
-    const onSeriesInput = () => {
-      const s = (formModal.value.data.series || '').trim();
-      const match = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      if (match) {
-        formModal.value.data.series = match.series;
-        formModal.value.data.name = match.name;
-      }
-    };
-
-    const onNameInput = () => {
-      const n = (formModal.value.data.name || '').trim();
-      const match = masterData.value.catalog.find(c => c.name.toLowerCase() === n.toLowerCase());
-      if (match) {
-        formModal.value.data.series = match.series;
-        formModal.value.data.name = match.name;
-      }
-    };
-
-    const addCatalogPair = () => {
-      const s = newPair.value.series.trim();
-      const n = newPair.value.name.trim();
-      if (!s || !n) return;
-      const existsIdx = masterData.value.catalog.findIndex(c => c.series.toLowerCase() === s.toLowerCase());
-      if (existsIdx !== -1) masterData.value.catalog[existsIdx].name = n;
-      else masterData.value.catalog.unshift({ series: s, name: n });
-      newPair.value = { series: '', name: '' };
-    };
-
-    const removeCatalogPair = (pair) => {
-      masterData.value.catalog = masterData.value.catalog.filter(c => !(c.series === pair.series && c.name === pair.name));
-    };
-
-    const filteredCatalog = computed(() => {
-      const q = catalogSearch.value.toLowerCase().trim();
-      if (!q) return masterData.value.catalog;
-      return masterData.value.catalog.filter(c => c.series.toLowerCase().includes(q) || c.name.toLowerCase().includes(q));
-    });
-
-    const addOption = (field, text) => {
-      const val = (text || '').trim();
-      if (!val) return;
-      if (!masterData.value[field].includes(val)) masterData.value[field].push(val);
-      if (field === 'sources') newOptionText.value.source = '';
-      if (field === 'versions') newOptionText.value.version = '';
-      if (field === 'parts') newOptionText.value.part = '';
-    };
-
-    const removeOption = (field, idx) => masterData.value[field].splice(idx, 1);
-
-    // ==================== 進銷存業務邏輯 ====================
-    const isSold = (item) => Boolean((item.shipDate && item.shipDate.trim() !== '') || (item.actualReceived !== '' && item.actualReceived !== null));
-    const calcProfit = (item) => isSold(item) ? ((Number(item.actualReceived) || 0) - (Number(item.cost) || 0)) : 0;
-
-    const kpi = computed(() => {
-      let inStockCost = 0, inStockCount = 0, inStockListValue = 0;
-      let totalReceived = 0, totalSoldPrice = 0, soldCount = 0, soldCost = 0, totalCost = 0;
-
-      items.value.forEach(item => {
-        const cost = Number(item.cost) || 0;
-        totalCost += cost;
-        if (isSold(item)) {
-          soldCount++;
-          soldCost += cost;
-          totalSoldPrice += Number(item.soldPrice) || 0;
-          totalReceived += Number(item.actualReceived) || 0;
-        } else {
-          inStockCount++;
-          inStockCost += cost;
-          inStockListValue += Number(item.listPrice) || 0;
-        }
-      });
-
-      const realizedProfit = totalReceived - soldCost;
-      const profitMargin = totalReceived > 0 ? ((realizedProfit / totalReceived) * 100).toFixed(1) : '0.0';
-      return {
-        inStockCost, inStockCount, inStockListValue,
-        totalReceived, totalSoldPrice, soldCount, soldCost,
-        realizedProfit, profitMargin, totalCost, netCashFlow: totalReceived - totalCost
-      };
-    });
-
-    const allVersions = computed(() => [...new Set([...masterData.value.versions, ...items.value.map(i => i.version).filter(Boolean)])]);
-    const allParts = computed(() => [...new Set([...masterData.value.parts, ...items.value.map(i => i.part).filter(Boolean)])]);
-    const allSources = computed(() => [...new Set([...masterData.value.sources, ...items.value.map(i => i.source).filter(Boolean)])]);
-
-    const filteredItems = computed(() => {
-      const list = items.value.filter(item => {
-        if (filterStatus.value === 'IN_STOCK' && isSold(item)) return false;
-        if (filterStatus.value === 'SOLD' && !isSold(item)) return false;
-        if (filterVersion.value && item.version !== filterVersion.value) return false;
-        if (filterPart.value && item.part !== filterPart.value) return false;
-        if (filterSource.value && item.source !== filterSource.value) return false;
-
-        const q = searchQuery.value.toLowerCase().trim();
-        if (q) {
-          const weightStr = hasWeight(item) ? `${item.weight}g ${item.weight}` : '';
-          const target = `${normalizeDate(item.purchaseDate)} ${normalizeDate(item.shipDate)} ${item.series} ${item.name} ${item.version} ${item.part} ${weightStr} ${item.source} ${item.buyer}`.toLowerCase();
-          if (!target.includes(q)) return false;
-        }
-        return true;
-      });
-
-      if (!sortField.value) return list;
-
-      return [...list].sort((a, b) => {
-        const valA = normalizeDate(a[sortField.value]);
-        const valB = normalizeDate(b[sortField.value]);
-
-        if (!valA && !valB) return 0;
-        if (!valA) return 1;
-        if (!valB) return -1;
-
-        return sortOrder.value === 'asc'
-          ? valA.localeCompare(valB)
-          : valB.localeCompare(valA);
-      });
-    });
-
-    const openEditModal = (item) => {
-      formModal.value = {
-        show: true,
-        isEdit: true,
-        data: {
-          ...item,
-          weight: hasWeight(item) ? Number(item.weight) : '',
-          purchaseDate: normalizeDate(item.purchaseDate),
-          shipDate: normalizeDate(item.shipDate)
-        }
-      };
-    };
-
-    const syncReceivedIfEmpty = () => {
-      if (formModal.value.data.actualReceived === '' || formModal.value.data.actualReceived === null) {
-        formModal.value.data.actualReceived = formModal.value.data.soldPrice;
-      }
-    };
-
-    const clearShipInfo = () => {
-      formModal.value.data.shipDate = '';
-      formModal.value.data.soldPrice = '';
-      formModal.value.data.actualReceived = '';
-      formModal.value.data.buyer = '';
-    };
-
-    const saveForm = () => {
-      const payload = { ...formModal.value.data };
-      payload.purchaseDate = normalizeDate(payload.purchaseDate);
-      payload.shipDate = normalizeDate(payload.shipDate);
-      payload.series = (payload.series || '').trim();
-      payload.name = (payload.name || '').trim();
-      payload.weight = payload.weight === '' || payload.weight === null || isNaN(Number(payload.weight)) ? '' : Number(payload.weight);
-
-      if (payload.series && payload.name) {
-        const exists = masterData.value.catalog.some(c => c.series.toLowerCase() === payload.series.toLowerCase());
-        if (!exists) masterData.value.catalog.unshift({ series: payload.series, name: payload.name });
-      }
-
-      if (formModal.value.isEdit) {
-        const idx = items.value.findIndex(i => i.id === payload.id);
-        if (idx !== -1) items.value[idx] = payload;
-      } else {
-        items.value.unshift(payload);
-      }
-      formModal.value.show = false;
-    };
-
-    const openSellModal = (item) => {
-      sellModal.value = {
-        show: true,
-        item,
-        shipDate: getTodayStr(),
-        soldPrice: item.listPrice || 0,
-        actualReceived: item.listPrice || 0,
-        buyer: ''
-      };
-    };
-
-    const submitQuickSell = () => {
-      const target = items.value.find(i => i.id === sellModal.value.item.id);
-      if (target) {
-        target.shipDate = normalizeDate(sellModal.value.shipDate);
-        target.soldPrice = sellModal.value.soldPrice;
-        target.actualReceived = sellModal.value.actualReceived;
-        target.buyer = sellModal.value.buyer;
-      }
-      sellModal.value.show = false;
-    };
-
-    const deleteItem = (id) => {
-      if (confirm('確定要刪除此筆紀錄嗎？')) items.value = items.value.filter(i => i.id !== id);
-    };
-
-    const parseAndImportTSV = () => {
-      const lines = pasteRawText.value.split(/\r?\n/).filter(line => line.trim() !== '');
-      if (lines.length === 0) return;
-
-      let addedCount = 0;
-      lines.forEach((line, idx) => {
-        const cols = line.split('\t').map(c => c.trim());
-        if (cols[1] === '系列' && cols[2] === '品項') return;
-
-        if (cols[1] || cols[2]) {
-          const isNewWithWeight = cols.length >= 14 || (cols[5] === '' || !isNaN(Number(cols[5])));
-          if (isNewWithWeight && cols.length >= 13) {
-            const hasSpacer = cols[9] === '' && cols.length >= 11;
-            const offset = hasSpacer ? 10 : 9;
-            items.value.unshift({
-              id: `IMP-${Date.now().toString().slice(-5)}-${idx}`,
-              purchaseDate: normalizeDate(cols[0]),
-              series: cols[1] || '',
-              name: cols[2] || '',
-              version: cols[3] || '',
-              part: cols[4] || '',
-              weight: cols[5] !== '' && !isNaN(Number(cols[5])) ? Number(cols[5]) : '',
-              source: cols[6] || '',
-              cost: Number(cols[7]) || 0,
-              listPrice: Number(cols[8]) || 0,
-              shipDate: normalizeDate(cols[offset]),
-              soldPrice: cols[offset + 1] !== undefined && cols[offset + 1] !== '' ? Number(cols[offset + 1]) : '',
-              actualReceived: cols[offset + 2] !== undefined && cols[offset + 2] !== '' ? Number(cols[offset + 2]) : '',
-              buyer: cols[offset + 3] || ''
-            });
-          } else {
-            const hasSpacer = cols.length >= 13 || (cols[8] === '' && cols.length >= 10);
-            const offset = hasSpacer ? 9 : 8;
-            items.value.unshift({
-              id: `IMP-${Date.now().toString().slice(-5)}-${idx}`,
-              purchaseDate: normalizeDate(cols[0]),
-              series: cols[1] || '',
-              name: cols[2] || '',
-              version: cols[3] || '',
-              part: cols[4] || '',
-              weight: '',
-              source: cols[5] || '',
-              cost: Number(cols[6]) || 0,
-              listPrice: Number(cols[7]) || 0,
-              shipDate: normalizeDate(cols[offset]),
-              soldPrice: cols[offset + 1] !== undefined && cols[offset + 1] !== '' ? Number(cols[offset + 1]) : '',
-              actualReceived: cols[offset + 2] !== undefined && cols[offset + 2] !== '' ? Number(cols[offset + 2]) : '',
-              buyer: cols[offset + 3] || ''
-            });
-          }
-          addedCount++;
-        }
-      });
-
-      alert(`成功匯入 ${addedCount} 筆資料並自動同步至雲端！`);
-      pasteRawText.value = '';
-      showImportModal.value = false;
-    };
-
-    const exportTSV = async () => {
-      const header = ['進貨日期', '系列', '品項', '版本', '部位', '重量(g)', '來源', '進價', '標價', '', '出貨日期', '售價', '實收', '買家'].join('\t');
-      const rows = items.value.map(i => [
-        normalizeDate(i.purchaseDate), i.series, i.name, i.version, i.part, hasWeight(i) ? i.weight : '', i.source || '', i.cost, i.listPrice,
-        '',
-        normalizeDate(i.shipDate), i.soldPrice, i.actualReceived, i.buyer
-      ].join('\t'));
-
-      const tsvContent = [header, ...rows].join('\n');
-      try {
-        await navigator.clipboard.writeText(tsvContent);
-        alert('已複製為新版試算表格式！可直接至試算表按 Ctrl+V 貼上。');
-      } catch (e) {
-        downloadFile('\uFEFF' + tsvContent, `inventory_${getTodayStr().replace(/\//g, '')}.tsv`, 'text/tab-separated-values;charset=utf-8;');
-      }
-    };
-
-    const syncStatus = computed(() => {
-      const map = {
-        local: { text: '本地模式', color: 'bg-slate-700 text-slate-300' },
-        syncing: { text: '自動同步中...', color: 'bg-amber-500/20 text-amber-300' },
-        synced: { text: '✓ 雲端已即時同步', color: 'bg-emerald-500/20 text-emerald-300' },
-        error: { text: '同步失敗', color: 'bg-rose-500/20 text-rose-300' }
-      };
-      return map[syncState.value];
-    });
-
-    const headerBadgeClass = computed(() => {
-      const map = {
-        local: 'bg-slate-200 text-slate-700',
-        syncing: 'bg-amber-100 text-amber-800',
-        synced: 'bg-emerald-100 text-emerald-800',
-        error: 'bg-rose-100 text-rose-800'
-      };
-      return map[syncState.value];
-    });
-
-    const downloadFile = (content, filename, mime) => {
-      const blob = new Blob([content], { type: mime });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = filename;
-      a.click();
-    };
-
-    const exportConfigJSON = () => downloadFile(JSON.stringify(masterData.value, null, 2), 'config.json', 'application/json');
-    const exportFullJSON = () => downloadFile(JSON.stringify({ items: cleanItemsList(items.value), masterData: masterData.value }, null, 2), `ims_backup_${getTodayStr().replace(/\//g, '')}.json`, 'application/json');
-
-    const importFullJSON = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.target.result);
-          if (parsed.items) items.value = cleanItemsList(parsed.items);
-          if (parsed.masterData) mergeMasterData(parsed.masterData);
-          alert('備份還原成功並已自動同步至雲端！');
-        } catch (err) {
-          alert('JSON 格式錯誤');
-        }
-      };
-      reader.readAsText(file);
-    };
-
-    const resetDemo = () => {
-      if (confirm('確定恢復為預設範例資料？')) initDefaultItems();
-    };
-
-    const formatNum = (n) => Number(n || 0).toLocaleString('zh-TW');
-
-    return {
-      isAuthenticated, loginPasswordInput, isLoggingIn, loginError, showEndpointInput, hasSavedEndpoint,
-      handleLogin, enterOfflineDemo, logout,
-      activeTab, mobileMenuOpen, showPassword, autoSyncEnabled,
-      masterData, items,
-      searchQuery, filterStatus, filterVersion, filterPart, filterSource,
-      sortField, sortOrder, sortPreset, toggleDateSort,
-      newPair, catalogSearch, filteredCatalog, templateSearch, filteredTemplates, newOptionText,
-      showImportModal, pasteRawText, apiConfig, syncState, syncStatus, headerBadgeClass, syncErrorMsg, lastSyncTime,
-      formModal, bundleModal, matchedTemplateName, templateModal, templateRatioSum, sellModal,
-      kpi, allVersions, allParts, allSources, filteredItems,
-      hasWeight, normalizeDate, pullFromCloud, syncToCloud,
-      recalculateBundleCosts, onBundleSeriesChange, resetDefaultBeybladeParts, addBundleRow, removeBundleRow,
-      selectedBundleCount, bundleAllocatedCostSum, bundleListPriceSum,
-      openAddModal, switchToSingleAdd, switchToBundleAdd, saveBundleForm,
-      openTemplateModal, addTemplatePartRow, saveTemplateForm, deleteTemplate,
-      onSeriesInput, onNameInput, addCatalogPair, removeCatalogPair, addOption, removeOption,
-      isSold, calcProfit, openEditModal, syncReceivedIfEmpty,
-      clearShipInfo, saveForm, openSellModal, submitQuickSell, deleteItem,
-      parseAndImportTSV, exportTSV, exportConfigJSON, exportFullJSON, importFullJSON, resetDemo, formatNum
-    };
-  }
-}).mount('#app');
-</script>
+<script src="admin.js" defer></script>
 </body>
 </html>
