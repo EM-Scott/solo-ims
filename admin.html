@@ -429,7 +429,6 @@
 
               <!-- 右側：銷售件數、成本與回本進度條 -->
               <div class="flex flex-wrap items-center gap-4 sm:gap-6 ml-auto">
-                <!-- 已售進度 -->
                 <div class="text-right">
                   <div class="text-[11px] text-slate-400">銷售件數</div>
                   <div class="text-xs sm:text-sm font-bold text-slate-800 font-mono">
@@ -438,7 +437,6 @@
                   </div>
                 </div>
 
-                <!-- 總成本 vs 目前實收 -->
                 <div class="text-right">
                   <div class="text-[11px] text-slate-400">總成本 / 目前實收</div>
                   <div class="text-xs sm:text-sm font-mono font-bold">
@@ -448,7 +446,6 @@
                   </div>
                 </div>
 
-                <!-- 回本進度條 -->
                 <div class="min-w-[165px] sm:min-w-[190px]">
                   <div class="flex items-center justify-between text-[11px] font-bold mb-1">
                     <span :class="batch.isBreakEven ? 'text-emerald-600' : 'text-amber-600'">
@@ -471,7 +468,6 @@
                   </div>
                 </div>
 
-                <!-- 整單調整按鈕 -->
                 <button @click.stop="openBatchEditModal(batch.items[0])"
                         class="text-xs bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 px-2.5 py-1.5 rounded-lg font-medium shadow-2xs transition shrink-0">
                   📝 調整進貨
@@ -563,7 +559,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 class="font-bold text-slate-800">📦 系列拆賣組合範本庫 (共 {{ masterData.templates.length }} 組)</h3>
-              <p class="text-xs text-slate-400 mt-0.5">設定每盒拆出的各零件名稱、分攤比例 (%) 與預設標價（編輯時可輸入整盒總價自動依比例分配）</p>
+              <p class="text-xs text-slate-400 mt-0.5">單品進貨或整盒拆賣輸入系列編號時，皆會自動從此範本庫帶入對應名稱與零件</p>
             </div>
             <input v-model="templateSearch" type="text" placeholder="搜尋範本系列或品名..." 
                    class="w-full sm:w-60 text-xs border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500">
@@ -611,78 +607,46 @@
           </div>
         </section>
 
-        <!-- 區塊 B：單品系列配對與下拉選單維護 -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section class="lg:col-span-6 bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <div>
-                <h3 class="font-bold text-slate-800">🔗 單品系列與品項綁定庫</h3>
-                <p class="text-xs text-slate-400 mt-0.5">單品進貨模式下的「系列 ↔ 品項」自動連動配對</p>
-              </div>
-              <span class="text-xs bg-indigo-50 text-indigo-700 font-bold px-2.5 py-1 rounded-full">共 {{ masterData.catalog.length }} 組</span>
-            </div>
-
-            <form @submit.prevent="addCatalogPair" class="flex gap-2 mb-4">
-              <input v-model="newPair.series" type="text" required placeholder="系列編號 (如 BX-35-04)" class="w-2/5 text-sm border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-indigo-500">
-              <input v-model="newPair.name" type="text" required placeholder="對應品項 (如 魔導神杖)" class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500">
-              <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-lg font-medium shrink-0">新增</button>
+        <!-- 區塊 B：下拉選單維護（部位 / 來源 / 版本） -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <h3 class="font-bold text-slate-800 text-sm mb-1">⚙️ 部位 / 零件類型選單</h3>
+            <form @submit.prevent="addOption('parts', newOptionText.part)" class="flex gap-2 my-2.5">
+              <input v-model="newOptionText.part" type="text" required placeholder="輸入新部位名稱..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
+              <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium shrink-0">+ 新增</button>
             </form>
-
-            <input v-model="catalogSearch" type="text" placeholder="搜尋已建立的系列或品項..." class="w-full text-xs border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 mb-3 focus:outline-none focus:bg-white focus:border-indigo-500">
-
-            <div class="overflow-y-auto max-h-[320px] border border-slate-200 rounded-lg divide-y divide-slate-100">
-              <div v-for="pair in filteredCatalog" :key="pair.series + pair.name" class="flex items-center justify-between px-3.5 py-2 hover:bg-slate-50 text-sm">
-                <div class="flex items-center gap-3">
-                  <span class="font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded text-xs min-w-[5.5rem] text-center">{{ pair.series }}</span>
-                  <span class="text-slate-400">↔</span>
-                  <span class="font-medium text-slate-800">{{ pair.name }}</span>
-                </div>
-                <button @click="removeCatalogPair(pair)" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1">刪除</button>
-              </div>
-              <div v-if="filteredCatalog.length === 0" class="py-8 text-center text-slate-400 text-xs">尚無符合的配對資料</div>
+            <div class="flex flex-wrap gap-1.5">
+              <span v-for="(opt, idx) in masterData.parts" :key="opt" class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-full">
+                {{ opt }} <button @click="removeOption('parts', idx)" class="text-slate-400 hover:text-rose-600 font-bold">&times;</button>
+              </span>
             </div>
           </section>
 
-          <div class="lg:col-span-6 space-y-4">
-            <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-              <h3 class="font-bold text-slate-800 text-sm mb-1">⚙️ 部位 / 零件類型選單</h3>
-              <form @submit.prevent="addOption('parts', newOptionText.part)" class="flex gap-2 my-2.5">
-                <input v-model="newOptionText.part" type="text" required placeholder="輸入新部位名稱（如 上蓋、固鎖、軸心、發射器）..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
-                <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-4 py-1.5 rounded-lg font-medium">+ 新增</button>
-              </form>
-              <div class="flex flex-wrap gap-1.5">
-                <span v-for="(opt, idx) in masterData.parts" :key="opt" class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-full">
-                  {{ opt }} <button @click="removeOption('parts', idx)" class="text-slate-400 hover:text-rose-600 font-bold">&times;</button>
-                </span>
-              </div>
-            </section>
+          <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <h3 class="font-bold text-slate-800 text-sm mb-1">📍 進貨來源選單</h3>
+            <form @submit.prevent="addOption('sources', newOptionText.source)" class="flex gap-2 my-2.5">
+              <input v-model="newOptionText.source" type="text" required placeholder="輸入新來源名稱..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
+              <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium shrink-0">+ 新增</button>
+            </form>
+            <div class="flex flex-wrap gap-1.5">
+              <span v-for="(opt, idx) in masterData.sources" :key="opt" class="inline-flex items-center gap-1.5 bg-sky-50 text-sky-800 border border-sky-200 text-xs font-medium px-2.5 py-1 rounded-full">
+                {{ opt }} <button @click="removeOption('sources', idx)" class="text-sky-400 hover:text-rose-600 font-bold">&times;</button>
+              </span>
+            </div>
+          </section>
 
-            <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-              <h3 class="font-bold text-slate-800 text-sm mb-1">📍 進貨來源選單</h3>
-              <form @submit.prevent="addOption('sources', newOptionText.source)" class="flex gap-2 my-2.5">
-                <input v-model="newOptionText.source" type="text" required placeholder="輸入新來源名稱..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
-                <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-4 py-1.5 rounded-lg font-medium">+ 新增</button>
-              </form>
-              <div class="flex flex-wrap gap-1.5">
-                <span v-for="(opt, idx) in masterData.sources" :key="opt" class="inline-flex items-center gap-1.5 bg-sky-50 text-sky-800 border border-sky-200 text-xs font-medium px-2.5 py-1 rounded-full">
-                  {{ opt }} <button @click="removeOption('sources', idx)" class="text-sky-400 hover:text-rose-600 font-bold">&times;</button>
-                </span>
-              </div>
-            </section>
-
-            <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-              <h3 class="font-bold text-slate-800 text-sm mb-1">🏷️ 版本選單</h3>
-              <form @submit.prevent="addOption('versions', newOptionText.version)" class="flex gap-2 my-2.5">
-                <input v-model="newOptionText.version" type="text" required placeholder="輸入新版本名稱..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
-                <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-4 py-1.5 rounded-lg font-medium">+ 新增</button>
-              </form>
-              <div class="flex flex-wrap gap-1.5">
-                <span v-for="(opt, idx) in masterData.versions" :key="opt" class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-full">
-                  {{ opt }} <button @click="removeOption('versions', idx)" class="text-slate-400 hover:text-rose-600 font-bold">&times;</button>
-                </span>
-              </div>
-            </section>
-          </div>
+          <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <h3 class="font-bold text-slate-800 text-sm mb-1">🏷️ 版本選單</h3>
+            <form @submit.prevent="addOption('versions', newOptionText.version)" class="flex gap-2 my-2.5">
+              <input v-model="newOptionText.version" type="text" required placeholder="輸入新版本名稱..." class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-1.5">
+              <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium shrink-0">+ 新增</button>
+            </form>
+            <div class="flex flex-wrap gap-1.5">
+              <span v-for="(opt, idx) in masterData.versions" :key="opt" class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-full">
+                {{ opt }} <button @click="removeOption('versions', idx)" class="text-slate-400 hover:text-rose-600 font-bold">&times;</button>
+              </span>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -797,7 +761,6 @@
               <input v-model="bundleModal.series" @input="onBundleSeriesChange" list="bundle-series-list" type="text" required placeholder="如 UX-01" class="w-full border border-emerald-400 rounded-lg px-2.5 py-1.5 bg-white font-mono font-bold text-indigo-700">
               <datalist id="bundle-series-list">
                 <option v-for="t in masterData.templates" :key="t.series" :value="t.series">{{ t.boxName }}</option>
-                <option v-for="c in masterData.catalog" :key="'cat-' + c.series" :value="c.series">{{ c.name }}</option>
               </datalist>
             </div>
             <div>
@@ -935,7 +898,7 @@
         <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">一、進貨與商品資訊</span>
-            <span class="text-[11px] text-indigo-600 font-medium">💡 系列與品項已啟用雙向自動連動</span>
+            <span class="text-[11px] text-indigo-600 font-medium">💡 輸入系列可從拆盒範本自動帶入品項</span>
           </div>
           
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -949,16 +912,17 @@
             </div>
             <div>
               <label class="block text-slate-600 text-xs mb-1">系列 *</label>
-              <input v-model="formModal.data.series" @input="onSeriesInput" list="catalog-series-list" type="text" required placeholder="如 BX-35-04" class="w-full border rounded-lg px-3 py-1.5 bg-white font-mono font-bold text-indigo-700">
-              <datalist id="catalog-series-list">
-                <option v-for="c in masterData.catalog" :key="c.series" :value="c.series">{{ c.name }}</option>
+              <input v-model="formModal.data.series" @input="onSeriesInput" list="template-series-list" type="text" required placeholder="如 BX-35-04" class="w-full border rounded-lg px-3 py-1.5 bg-white font-mono font-bold text-indigo-700">
+              <datalist id="template-series-list">
+                <option v-for="t in masterData.templates" :key="t.series" :value="t.series">{{ t.boxName }}</option>
               </datalist>
             </div>
             <div>
               <label class="block text-slate-600 text-xs mb-1">品項 *</label>
-              <input v-model="formModal.data.name" @input="onNameInput" list="catalog-name-list" type="text" required placeholder="如 魔導神杖" class="w-full border rounded-lg px-3 py-1.5 bg-white font-bold">
-              <datalist id="catalog-name-list">
-                <option v-for="c in masterData.catalog" :key="c.name" :value="c.name">{{ c.series }}</option>
+              <input v-model="formModal.data.name" @input="onNameInput" list="template-name-list" type="text" required placeholder="如 魔導神杖" class="w-full border rounded-lg px-3 py-1.5 bg-white font-bold">
+              <datalist id="template-name-list">
+                <option v-for="t in masterData.templates" :key="'box-' + t.series" :value="t.boxName">{{ t.series }}</option>
+                <option v-for="opt in templatePartOptions" :key="opt.key" :value="opt.name">{{ opt.series }} ({{ opt.part }})</option>
               </datalist>
             </div>
           </div>
@@ -973,7 +937,7 @@
             </div>
             <div>
               <label class="block text-slate-600 text-xs mb-1">部位</label>
-              <select v-model="formModal.data.part" class="w-full border rounded-lg px-2.5 py-1.5 bg-white">
+              <select v-model="formModal.data.part" @change="onSinglePartChange" class="w-full border rounded-lg px-2.5 py-1.5 bg-white">
                 <option value="">請選擇</option>
                 <option v-for="p in masterData.parts" :key="p" :value="p">{{ p }}</option>
               </select>
@@ -1127,11 +1091,11 @@
                   <td class="py-1.5 px-2">
                     <input v-model="row.series" @input="onBatchRowSeriesInput(row)" list="batch-edit-series-list" type="text" required placeholder="如 UX-01" class="w-full border border-slate-300 rounded px-2 py-1 font-mono font-bold text-indigo-700">
                     <datalist id="batch-edit-series-list">
-                      <option v-for="c in masterData.catalog" :key="c.series" :value="c.series">{{ c.name }}</option>
+                      <option v-for="t in masterData.templates" :key="t.series" :value="t.series">{{ t.boxName }}</option>
                     </datalist>
                   </td>
                   <td class="py-1.5 px-2">
-                    <select v-model="row.part" class="w-full border border-slate-300 rounded px-2 py-1 bg-white">
+                    <select v-model="row.part" @change="onBatchRowSeriesInput(row)" class="w-full border border-slate-300 rounded px-2 py-1 bg-white">
                       <option value="">無</option>
                       <option v-for="p in masterData.parts" :key="p" :value="p">{{ p }}</option>
                     </select>

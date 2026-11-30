@@ -74,10 +74,6 @@ createApp({
 
     const masterData = ref({
       templates: JSON.parse(JSON.stringify(defaultTemplates)),
-      catalog: [
-        { series: 'UX-19', name: '彈丸獅鷲 H' },
-        { series: 'BX-35-04', name: '魔導神杖' }
-      ],
       versions: ['日版', '港版', '代理版', '台版', '韓版'],
       parts: ['上蓋', '固鎖', '軸心', '發射器', '全新盒', '整組無盒', 'QR碼/簽紙'],
       sources: ['抽抽樂', '夾娃娃機', '門市購買', '批發進貨', '網拍收購', '拆盒自留']
@@ -141,8 +137,6 @@ createApp({
       }
     };
 
-    const newPair = ref({ series: '', name: '' });
-    const catalogSearch = ref('');
     const templateSearch = ref('');
     const newOptionText = ref({ source: '', version: '', part: '' });
 
@@ -242,7 +236,6 @@ createApp({
       if (!incoming) return;
       masterData.value = {
         templates: Array.isArray(incoming.templates) && incoming.templates.length ? incoming.templates : masterData.value.templates,
-        catalog: Array.isArray(incoming.catalog) && incoming.catalog.length ? incoming.catalog : masterData.value.catalog,
         versions: Array.isArray(incoming.versions) && incoming.versions.length ? incoming.versions : masterData.value.versions,
         parts: Array.isArray(incoming.parts) && incoming.parts.length ? incoming.parts : masterData.value.parts,
         sources: Array.isArray(incoming.sources) && incoming.sources.length ? incoming.sources : masterData.value.sources
@@ -356,7 +349,7 @@ createApp({
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: pwd, action: 'PULL_ALL' })
+          body: JSON.stringify({ token: pwd, action: 'PULL_ALL', requireAuth: true })
         });
         const data = await res.json();
 
@@ -423,7 +416,7 @@ createApp({
         const res = await fetch(apiConfig.value.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: apiConfig.value.token, action: 'PULL_ALL' })
+          body: JSON.stringify({ token: apiConfig.value.token, action: 'PULL_ALL', requireAuth: true })
         });
         const data = await res.json();
         if (!data.ok) {
@@ -480,6 +473,26 @@ createApp({
         syncErrorMsg.value = '網路連線異常或網址錯誤';
         showToast(syncErrorMsg.value, 'error', 4500);
       }
+    };
+
+    // ==================== 拆盒範本查詢輔助函式 ====================
+    const resolveTemplateMatch = (tpl, part = '') => {
+      if (!tpl) return { name: '', listPrice: 0 };
+      if (part === '全新盒' || part === '整組無盒') {
+        const totalList = (tpl.parts || []).reduce((s, p) => s + (Number(p.listPrice) || 0), 0);
+        return { name: tpl.boxName || '', listPrice: totalList };
+      }
+      if (part) {
+        const exactPart = (tpl.parts || []).find(p => p.part === part);
+        if (exactPart) {
+          return { name: exactPart.name || '', listPrice: Number(exactPart.listPrice) || 0 };
+        }
+      }
+      const topPart = (tpl.parts || []).find(p => p.part === '上蓋') || (tpl.parts || [])[0];
+      return {
+        name: topPart ? topPart.name : (tpl.boxName || ''),
+        listPrice: topPart ? (Number(topPart.listPrice) || 0) : 0
+      };
     };
 
     // ==================== 整盒拆賣批次新增邏輯 ====================
@@ -582,16 +595,13 @@ createApp({
       }
 
       matchedTemplateName.value = '';
-      const cat = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      if (cat && bundleModal.value.rows.length > 0 && !bundleModal.value.rows[0].name) {
-        bundleModal.value.rows[0].name = cat.name;
-      }
     };
 
     const resetDefaultBeybladeParts = () => {
       const s = (bundleModal.value.series || '').trim();
-      const cat = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      bundleModal.value.rows = createStandardRows(cat ? cat.name : '');
+      const tpl = masterData.value.templates.find(t => t.series.toLowerCase() === s.toLowerCase());
+      const defaultName = tpl ? resolveTemplateMatch(tpl, '上蓋').name : '';
+      bundleModal.value.rows = createStandardRows(defaultName);
       recalculateBundleCosts();
       if ((Number(bundleModal.value.totalListPrice) || 0) > 0) {
         recalculateBundleListPrices();
@@ -768,10 +778,12 @@ createApp({
 
     const onBatchRowSeriesInput = (row) => {
       const s = (row.series || '').trim();
-      const match = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      if (match) {
-        row.series = match.series;
-        if (!row.name) row.name = match.name;
+      const tpl = masterData.value.templates.find(t => t.series.toLowerCase() === s.toLowerCase());
+      if (tpl) {
+        row.series = tpl.series;
+        const matched = resolveTemplateMatch(tpl, row.part);
+        if (!row.name) row.name = matched.name;
+        if (!row.listPrice && matched.listPrice) row.listPrice = matched.listPrice;
       }
     };
 
@@ -865,6 +877,24 @@ createApp({
         (t.boxName || '').toLowerCase().includes(q) ||
         t.parts.some(p => p.name.toLowerCase().includes(q))
       );
+    });
+
+    const templatePartOptions = computed(() => {
+      const list = [];
+      masterData.value.templates.forEach(t => {
+        (t.parts || []).forEach((p, idx) => {
+          if (p.name) {
+            list.push({
+              key: `${t.series}-${idx}-${p.name}`,
+              series: t.series,
+              part: p.part,
+              name: p.name,
+              listPrice: Number(p.listPrice) || 0
+            });
+          }
+        });
+      });
+      return list;
     });
 
     const templateRatioSum = computed(() => {
@@ -993,44 +1023,55 @@ createApp({
       }
     };
 
-    // ==================== 單品連動與基本選單維護 ====================
+    // ==================== 單品拆盒範本自動連動與選單維護 ====================
     const onSeriesInput = () => {
       const s = (formModal.value.data.series || '').trim();
-      const match = masterData.value.catalog.find(c => c.series.toLowerCase() === s.toLowerCase());
-      if (match) {
-        formModal.value.data.series = match.series;
-        formModal.value.data.name = match.name;
+      const tpl = masterData.value.templates.find(t => t.series.toLowerCase() === s.toLowerCase());
+      if (tpl) {
+        formModal.value.data.series = tpl.series;
+        const matched = resolveTemplateMatch(tpl, formModal.value.data.part);
+        formModal.value.data.name = matched.name;
+        if (!formModal.value.isEdit && matched.listPrice) {
+          formModal.value.data.listPrice = matched.listPrice;
+        }
+      }
+    };
+
+    const onSinglePartChange = () => {
+      if (formModal.value.isEdit) return;
+      const s = (formModal.value.data.series || '').trim();
+      const tpl = masterData.value.templates.find(t => t.series.toLowerCase() === s.toLowerCase());
+      if (tpl) {
+        const matched = resolveTemplateMatch(tpl, formModal.value.data.part);
+        if (matched.name) formModal.value.data.name = matched.name;
+        if (matched.listPrice) formModal.value.data.listPrice = matched.listPrice;
       }
     };
 
     const onNameInput = () => {
-      const n = (formModal.value.data.name || '').trim();
-      const match = masterData.value.catalog.find(c => c.name.toLowerCase() === n.toLowerCase());
-      if (match) {
-        formModal.value.data.series = match.series;
-        formModal.value.data.name = match.name;
+      const n = (formModal.value.data.name || '').trim().toLowerCase();
+      if (!n) return;
+
+      const boxMatch = masterData.value.templates.find(t => (t.boxName || '').toLowerCase() === n);
+      if (boxMatch) {
+        formModal.value.data.series = boxMatch.series;
+        formModal.value.data.name = boxMatch.boxName;
+        return;
+      }
+
+      for (const t of masterData.value.templates) {
+        const partMatch = (t.parts || []).find(p => (p.name || '').toLowerCase() === n);
+        if (partMatch) {
+          formModal.value.data.series = t.series;
+          formModal.value.data.name = partMatch.name;
+          if (partMatch.part) formModal.value.data.part = partMatch.part;
+          if (!formModal.value.isEdit && partMatch.listPrice) {
+            formModal.value.data.listPrice = Number(partMatch.listPrice) || 0;
+          }
+          break;
+        }
       }
     };
-
-    const addCatalogPair = () => {
-      const s = newPair.value.series.trim();
-      const n = newPair.value.name.trim();
-      if (!s || !n) return;
-      const existsIdx = masterData.value.catalog.findIndex(c => c.series.toLowerCase() === s.toLowerCase());
-      if (existsIdx !== -1) masterData.value.catalog[existsIdx].name = n;
-      else masterData.value.catalog.unshift({ series: s, name: n });
-      newPair.value = { series: '', name: '' };
-    };
-
-    const removeCatalogPair = (pair) => {
-      masterData.value.catalog = masterData.value.catalog.filter(c => !(c.series === pair.series && c.name === pair.name));
-    };
-
-    const filteredCatalog = computed(() => {
-      const q = catalogSearch.value.toLowerCase().trim();
-      if (!q) return masterData.value.catalog;
-      return masterData.value.catalog.filter(c => c.series.toLowerCase().includes(q) || c.name.toLowerCase().includes(q));
-    });
 
     const addOption = (field, text) => {
       const val = (text || '').trim();
@@ -1235,11 +1276,6 @@ createApp({
       payload.batchId = (payload.batchId || '').trim() || generateBatchId(payload.purchaseDate);
       payload.weight = payload.weight === '' || payload.weight === null || isNaN(Number(payload.weight)) ? '' : Number(payload.weight);
 
-      if (payload.series && payload.name) {
-        const exists = masterData.value.catalog.some(c => c.series.toLowerCase() === payload.series.toLowerCase());
-        if (!exists) masterData.value.catalog.unshift({ series: payload.series, name: payload.name });
-      }
-
       if (formModal.value.isEdit) {
         const idx = items.value.findIndex(i => i.id === payload.id);
         if (idx !== -1) items.value[idx] = payload;
@@ -1426,7 +1462,7 @@ createApp({
       searchQuery, filterStatus, filterVersion, filterPart, filterSource,
       viewMode, collapsedBatches, isBatchExpanded, toggleBatchExpand, setAllBatchesExpanded, groupedBatches,
       sortField, sortOrder, sortPreset, toggleDateSort,
-      newPair, catalogSearch, filteredCatalog, templateSearch, filteredTemplates, newOptionText,
+      templateSearch, filteredTemplates, templatePartOptions, newOptionText,
       showImportModal, pasteRawText, apiConfig, syncState, syncStatus, headerBadgeClass, syncErrorMsg, lastSyncTime,
       formModal, bundleModal, matchedTemplateName, batchEditModal, templateModal, templateRatioSum, templateListPriceSum, sellModal,
       kpi, allVersions, allParts, allSources, filteredItems,
@@ -1438,7 +1474,7 @@ createApp({
       openBatchEditModal, addBatchEditRow, removeBatchEditRow, onBatchRowSeriesInput, syncBatchEditTotalCost, reallocateBatchCost,
       batchEditCostSum, batchEditListPriceSum, saveBatchEdit,
       openTemplateModal, addTemplatePartRow, removeTemplatePartRow, distributeTemplatePrices, syncTemplateTotalFromParts, saveTemplateForm, deleteTemplate,
-      onSeriesInput, onNameInput, addCatalogPair, removeCatalogPair, addOption, removeOption,
+      onSeriesInput, onSinglePartChange, onNameInput, addOption, removeOption,
       isSold, calcProfit, openEditModal, syncReceivedIfEmpty,
       clearShipInfo, saveForm, openSellModal, submitQuickSell, deleteItem,
       parseAndImportTSV, exportTSV, exportConfigJSON, exportFullJSON, importFullJSON, resetDemo, formatNum
